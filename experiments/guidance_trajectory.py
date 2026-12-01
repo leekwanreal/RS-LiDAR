@@ -183,10 +183,11 @@ def run_prompt(pipe, vae, score_fn, args, idx, prompt, out_dir):
     pt.to_pil(refs)[0].save(os.path.join(out_dir, f"candidate_A_{idx:05d}.png"))
     pt.to_pil(refs)[1].save(os.path.join(out_dir, f"candidate_B_{idx:05d}.png"))
     r_ab = score_fn(prompt, refs)["ImageReward"]
+    l2_ab = float(l2_to_refs(refs[:1], refs[1:])[0, 0])  # distance between the two candidates (anchor for plots)
 
     out = {"prompt_index": idx, "prompt": prompt, "A_raw_index": a_idx, "B_raw_index": b_idx,
            "R_A": float(r_ab[0]), "R_B": float(r_ab[1]), "smoothed_A": float(rs_in_raw[a_idx]),
-           "smoothed_B": float(rs_in_raw[b_idx]), "methods": {}}
+           "smoothed_B": float(rs_in_raw[b_idx]), "l2_AB": l2_ab, "methods": {}}
     for m in METHODS:
         js = os.path.join(out_dir, f"trajectory_{m}_{idx:05d}.json")
         if args.resume and os.path.exists(js):
@@ -221,7 +222,8 @@ def run_prompt(pipe, vae, score_fn, args, idx, prompt, out_dir):
         summary = {"final_l2_A": d_final[:, 0].tolist(), "final_l2_B": d_final[:, 1].tolist(),
                    "final_R": np.asarray(r_final, dtype=float).tolist(), "seconds": time.time() - t0,
                    "preview_steps": sorted(logger.previews)}
-        json.dump({"method": m, "prompt_index": idx, "A_index_in_method_order": a_m, "B_index_in_method_order": b_m,
+        json.dump({"method": m, "prompt_index": idx, "prompt": prompt, "A_index_in_method_order": a_m,
+                   "B_index_in_method_order": b_m, "R_A": float(r_ab[0]), "R_B": float(r_ab[1]), "l2_AB": l2_ab,
                    "record": logger.rec, "summary": summary, "args": vars(args)}, open(js, "w"), indent=1)
         out["methods"][m] = summary
         print(f"  {m}: final L2 to A {np.mean(summary['final_l2_A']):.1f}, to B {np.mean(summary['final_l2_B']):.1f}, "

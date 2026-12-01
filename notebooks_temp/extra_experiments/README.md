@@ -1036,10 +1036,10 @@ Ba notebook trong [`G_mechanism/`](G_mechanism/), bản sao ở thư mục gốc
 |---|---|
 | 📓 Notebook | [`G4_Guidance_Trajectory_SD15_Colab.ipynb`](G_mechanism/G4_Guidance_Trajectory_SD15_Colab.ipynb) |
 | 🖥️ GPU | **T4 là đủ** (Colab T4; Kaggle 2×T4 cũng được nếu chép pool của prompt cần dùng) |
-| ⏱️ Thời gian | ~10 phút cho mỗi prompt (hai phương pháp), chạy tiếp được |
+| ⏱️ Thời gian | ~10 phút cho mỗi prompt (hai phương pháp); mặc định 5 prompt ≈ 50 phút (`ONLY_98 = True` để chỉ chạy prompt 98); chạy tiếp được |
 | 📤 Nộp lại | `G4_report.md` trong `MyDrive/RS-LiDAR/extra_experiments/G4_trajectory/` (kèm thư mục `trajectory/`: JSON, `previews_*.png`, `final_*.png`, `candidate_{A,B}_*.png`) |
 
-**🎯 Mục tiêu.** Thầy hướng dẫn (1/12) xin một hình ví dụ kèm quỹ đạo của LiDAR khi reward không bền. Với prompt 98 (ví dụ của Figure 1): chạy lại Phase 2 của LiDAR và RS-LiDAR từ cùng seed 100 (cấu hình Table 1) và ghi ở mỗi bước khoảng cách L2 của x̂₀(x_t) tới A và B, ImageReward của x̂₀, khối lượng softmax w^r trên A/B, ảnh xem trước. Kỳ vọng (khớp D.12): LiDAR tiến dần về A (L2 tới A giảm xuống ≈ 555, tới B ≈ 730) và R của x̂₀ dừng thấp; RS-LiDAR tiến về B và R tăng. Không vẽ trọng số theo bước làm hình chính (gần một-nóng với λ = 5000).
+**🎯 Mục tiêu.** Thầy hướng dẫn (1/12) xin một hình ví dụ kèm quỹ đạo của LiDAR khi reward không bền. Với prompt 98 (ví dụ của Figure 1) và bốn prompt A ≠ B rút ngẫu nhiên (12, 80, 331, 457; seed 2026, mỗi prompt một nhóm GenEval): chạy lại Phase 2 của LiDAR và RS-LiDAR từ cùng seed 100 (cấu hình Table 1) và ghi ở mỗi bước khoảng cách L2 của x̂₀(x_t) tới A và B, ImageReward của x̂₀, khối lượng softmax w^r trên A/B, ảnh xem trước. Kỳ vọng (khớp D.12): LiDAR tiến dần về A (L2 tới A giảm xuống ≈ 555, tới B ≈ 730) và R của x̂₀ dừng thấp; RS-LiDAR tiến về B và R tăng. Hình D.5: (a) mặt phẳng của A và B (mỗi x̂₀ đặt theo đúng hai khoảng cách đo được tới A và B), (b) R(x̂₀) theo bước với vạch R(A), R(B), (c) dải previews. Không vẽ trọng số theo bước làm hình chính (gần một-nóng với λ = 5000).
 
 **⏸ Kiểm tra:** mục 5 in `✅ Pool LiDAR`, `✅ Pool RS (cùng latent)`; mục 5b in A ≠ B cho mọi prompt; mục 6 (smoke 10 bước) in `✅ lidar` và `✅ rs`.
 
