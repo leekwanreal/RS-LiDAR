@@ -1030,6 +1030,24 @@ Ba notebook trong [`G_mechanism/`](G_mechanism/), bản sao ở thư mục gốc
 ---
 
 <a id="5-cổng-quyết-định"></a>
+### T17 · (tác giả) · G4: quỹ đạo guidance tới A và B (sau góp ý của thầy 1/12)
+
+| | |
+|---|---|
+| 📓 Notebook | [`G4_Guidance_Trajectory_SD15_Colab.ipynb`](G_mechanism/G4_Guidance_Trajectory_SD15_Colab.ipynb) |
+| 🖥️ GPU | **T4 là đủ** (Colab T4; Kaggle 2×T4 cũng được nếu chép pool của prompt cần dùng) |
+| ⏱️ Thời gian | ~10 phút cho mỗi prompt (hai phương pháp), chạy tiếp được |
+| 📤 Nộp lại | `G4_report.md` trong `MyDrive/RS-LiDAR/extra_experiments/G4_trajectory/` (kèm thư mục `trajectory/`: JSON, `previews_*.png`, `final_*.png`, `candidate_{A,B}_*.png`) |
+
+**🎯 Mục tiêu.** Thầy hướng dẫn (1/12) xin một hình ví dụ kèm quỹ đạo của LiDAR khi reward không bền. Với prompt 98 (ví dụ của Figure 1): chạy lại Phase 2 của LiDAR và RS-LiDAR từ cùng seed 100 (cấu hình Table 1) và ghi ở mỗi bước khoảng cách L2 của x̂₀(x_t) tới A và B, ImageReward của x̂₀, khối lượng softmax w^r trên A/B, ảnh xem trước. Kỳ vọng (khớp D.12): LiDAR tiến dần về A (L2 tới A giảm xuống ≈ 555, tới B ≈ 730) và R của x̂₀ dừng thấp; RS-LiDAR tiến về B và R tăng. Không vẽ trọng số theo bước làm hình chính (gần một-nóng với λ = 5000).
+
+**⏸ Kiểm tra:** mục 5 in `✅ Pool LiDAR`, `✅ Pool RS (cùng latent)`; mục 5b in A ≠ B cho mọi prompt; mục 6 (smoke 10 bước) in `✅ lidar` và `✅ rs`.
+
+| Kết quả | Làm gì |
+|---|---|
+| ✅ LiDAR kết thúc gần A, RS-LiDAR gần B, R(x̂₀) của LiDAR thấp hơn | Hình quỹ đạo + 2–3 câu vào D.5 (`tools/plot_trajectory_d5.py`); cân nhắc dải previews cho Figure 1 |
+| ⚠️ Hai quỹ đạo không tách (cả hai gần nhau hoặc L2 tới A ≈ tới B) | Báo trung thực ở D.5; thử thêm 2–3 prompt A ≠ B khác (`TRAJ_PROMPTS`) trước khi kết luận |
+
 ## 5. Cổng quyết định
 
 ### 🔀 Cổng E4 · sau T6 · cả hai cùng xem
