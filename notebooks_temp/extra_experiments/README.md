@@ -1049,6 +1049,19 @@ Ba notebook trong [`G_mechanism/`](G_mechanism/), bản sao ở thư mục gốc
 | ⚠️ Chỉ cấu hình M = 16, λ = 1500 trùng | Báo nhóm trước khi dùng (khi đó ví dụ phải ghi cấu hình riêng) |
 | ⚠️ Không cấu hình nào trùng | Gửi nguyên báo cáo; không dùng quỹ đạo này |
 
+### T18 · (tác giả) · G5: hàm reward quanh A và quanh B của ví dụ con ngựa (2/12)
+
+| | |
+|---|---|
+| 📓 Notebook | [`G5_Reward_Rings_Kaggle.ipynb`](G_mechanism/G5_Reward_Rings_Kaggle.ipynb) |
+| 🖥️ GPU | **Kaggle T4 ×1 trong môi trường cũ 14/10** (mở notebook Kaggle cũ có "Pin to original environment", File → Import Notebook file này), Internet ON |
+| ⏱️ Thời gian | ~5 phút (Phase 1 prompt 98 + ~450 lượt ImageReward) |
+| 📤 Nộp lại | `/kaggle/working/G5_reward_rings.zip` |
+
+**🎯 Mục tiêu.** Đo reward quanh hai ứng viên của Figure 1: với σ ∈ {0, 0.05, 0.1, 0.25, 0.5, 0.75, 1}, 32 ảnh nhiễu Π(x + σu) dùng chung cho A và B, chấm ImageReward và ghi khoảng cách pixel tới tâm (`experiments/reward_rings.py`). Ghép với quỹ đạo G4 để vẽ: quỹ đạo dừng ở khoảng cách nào, reward quanh A / B ở khoảng cách đó bao nhiêu.
+
+**⏸ Kiểm tra:** mục 4 in `✅ Môi trường trùng lần chạy gốc`; mục 5 in hai phép kiểm `True` (σ = 0 cho đúng R(A) = 1.8328, R(B) = 1.6982; 4 seed Phase 1 cho đúng R̄σ(A) = 0.1985, R̄σ(B) = 1.6932).
+
 ## 5. Cổng quyết định
 
 ### 🔀 Cổng E4 · sau T6 · cả hai cùng xem
