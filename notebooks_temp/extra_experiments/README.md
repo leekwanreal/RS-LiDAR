@@ -1030,23 +1030,23 @@ Ba notebook trong [`G_mechanism/`](G_mechanism/), bản sao ở thư mục gốc
 ---
 
 <a id="5-cổng-quyết-định"></a>
-### T17 · (tác giả) · G4: quỹ đạo guidance tới A và B (sau góp ý của thầy 1/12)
+### T17 · (tác giả) · G4: quỹ đạo guidance của đúng ví dụ trong bài (sau góp ý của thầy 1/12)
 
 | | |
 |---|---|
-| 📓 Notebook | [`G4_Guidance_Trajectory_SD15_Colab.ipynb`](G_mechanism/G4_Guidance_Trajectory_SD15_Colab.ipynb) |
-| 🖥️ GPU | **T4 là đủ** (Colab T4; Kaggle 2×T4 cũng được nếu chép pool của prompt cần dùng) |
-| ⏱️ Thời gian | ~10 phút cho mỗi prompt (hai phương pháp); mặc định 5 prompt ≈ 50 phút (`ONLY_98 = True` để chỉ chạy prompt 98); chạy tiếp được |
-| 📤 Nộp lại | `G4_report.md` trong `MyDrive/RS-LiDAR/extra_experiments/G4_trajectory/` (kèm thư mục `trajectory/`: JSON, `previews_*.png`, `final_*.png`, `candidate_{A,B}_*.png`) |
+| 📓 Notebook | [`G4_Example_Trajectory_Kaggle.ipynb`](G_mechanism/G4_Example_Trajectory_Kaggle.ipynb) |
+| 🖥️ GPU | **Kaggle T4 ×1** (như lần chạy gốc), Internet ON; Colab T4 cũng được |
+| ⏱️ Thời gian | ~5 phút mỗi prompt; mặc định 98, 138, 80 ≈ 15–20 phút (`ONLY_98 = True` để chỉ chạy 98); chạy tiếp được |
+| 📤 Nộp lại | `G4_trajectory.zip` ở `/kaggle/working` (hoặc `G4_report.md`) |
 
-**🎯 Mục tiêu.** Thầy hướng dẫn (1/12) xin một hình ví dụ kèm quỹ đạo của LiDAR khi reward không bền. Với prompt 98 (ví dụ của Figure 1) và bốn prompt A ≠ B rút ngẫu nhiên (12, 80, 331, 457; seed 2026, mỗi prompt một nhóm GenEval): chạy lại Phase 2 của LiDAR và RS-LiDAR từ cùng seed 100 (cấu hình Table 1) và ghi ở mỗi bước khoảng cách L2 của x̂₀(x_t) tới A và B, ImageReward của x̂₀, khối lượng softmax w^r trên A/B, ảnh xem trước. Kỳ vọng (khớp D.12): LiDAR tiến dần về A (L2 tới A giảm xuống ≈ 555, tới B ≈ 730) và R của x̂₀ dừng thấp; RS-LiDAR tiến về B và R tăng. Hình D.5: (a) mặt phẳng của A và B (mỗi x̂₀ đặt theo đúng hai khoảng cách đo được tới A và B), (b) R(x̂₀) theo bước với vạch R(A), R(B), (c) dải previews. Không vẽ trọng số theo bước làm hình chính (gần một-nóng với λ = 5000).
+**🎯 Mục tiêu.** Thầy hướng dẫn (1/12) xin hình ví dụ kèm quỹ đạo của LiDAR. Ảnh LiDAR / RS-LiDAR của bài (Figure 1, D.5) đến từ lần chạy Kaggle 14/10 của `experiments/landscape_slicing.py` (seed 42, λ = 1500, M = 16 CRN, DDIM-50, pool ứng viên riêng), tất định theo seed, code không đổi về tính toán. `experiments/example_trajectory.py` gọi lại chính các hàm đó: sinh lại pool và ảnh, **so với dấu vân tay ảnh trong bài** (`experiments/example_reference.py`: `bitwise` / `visual` / `different`; tự thử λ = 5000 nếu 1500 không khớp), rồi chạy lại LiDAR và RS-LiDAR có ghi log qua callback (kiểm tra ảnh cuối trùng lần tham chiếu) và lưu A, B thật của lần chạy đó.
 
-**⏸ Kiểm tra:** mục 5 in `✅ Pool LiDAR`, `✅ Pool RS (cùng latent)`; mục 5b in A ≠ B cho mọi prompt; mục 6 (smoke 10 bước) in `✅ lidar` và `✅ rs`.
+**⏸ Kiểm tra:** mục 4 in `✅ Chạy thử đạt`; mục 5 in `reproduction of the paper images: ... bitwise/visual` và `logged run identical to reference run: True`; mục 6 in `✅ Ảnh trùng với ảnh trong bài`.
 
 | Kết quả | Làm gì |
 |---|---|
-| ✅ LiDAR kết thúc gần A, RS-LiDAR gần B, R(x̂₀) của LiDAR thấp hơn | Hình quỹ đạo + 2–3 câu vào D.5 (`tools/plot_trajectory_d5.py`); cân nhắc dải previews cho Figure 1 |
-| ⚠️ Hai quỹ đạo không tách (cả hai gần nhau hoặc L2 tới A ≈ tới B) | Báo trung thực ở D.5; thử thêm 2–3 prompt A ≠ B khác (`TRAJ_PROMPTS`) trước khi kết luận |
+| ✅ Ảnh trùng (`bitwise`/`visual`) | Vẽ hình D.5 (`tools/plot_trajectory_d5.py`); thay cột A, B của Figure 1 bằng A, B thật của lần chạy này; ghi cấu hình của ví dụ ở D.5 |
+| ⚠️ Ảnh không trùng | Gửi nguyên báo cáo; không dùng quỹ đạo này cho ảnh trong bài |
 
 ## 5. Cổng quyết định
 
