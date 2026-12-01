@@ -1,11 +1,15 @@
-"""G4: trajectory of the LiDAR and RS-LiDAR target samplers toward the candidates A and B.
+"""G4: trajectory of the LiDAR and RS-LiDAR target samplers toward the candidates A and B (Table 1 configuration).
 
 For a GenEval prompt, A is the lookahead candidate ranked first by the raw reward R (LiDAR follows it) and B the
-candidate ranked first by the smoothed score (RS-LiDAR follows it). Both methods run Phase 2 with the Table 1
-setting (DDPM-100, eta = 1, scale 12.5, lambda = 5000, K = 50, four particles, guidance for t > 200) from the same
-seed, through the unmodified pipeline `fkd_diffusers.fkd_pipeline_sd.FKDStableDiffusion`; this script only
-observes the run through `callback_on_step_end`. At every step it records, for the Tweedie estimate x0_hat(x_t) of
-each particle:
+candidate ranked first by the smoothed score (RS-LiDAR follows it), both taken from the Table 1 pools (SD 1.5,
+DPM-5, K = 50, seed 100; smoothed pool sigma = 1, M = 4, i.i.d.), the pools behind Table 1, Table 4 and the
+371-prompt curve. Both methods run Phase 2 with the Table 1 setting (DDPM-100, eta = 1, scale 12.5, lambda = 5000,
+K = 50, four particles, guidance for t > 200) through the unmodified pipeline
+`fkd_diffusers.fkd_pipeline_sd.FKDStableDiffusion`, from the seed that `LiDAR_sampling.py --per_prompt_seed` uses for
+the prompt (`rslidar_utils.prompt_seed(seed, idx)`), so both methods start from the same noise and the images can be
+regenerated with the standard entry point. This script only observes the run through `callback_on_step_end`; with
+--verify_plain it repeats each run without the callback and checks that the final images are pixel-identical.
+At every step it records, for the Tweedie estimate x0_hat(x_t) of each particle:
   * the pixel L2 distance (decoded, [-1, 1], D = 3 * 512 * 512) to A, to B and to the start of the run;
   * the reward R(x0_hat) (ImageReward by default);
   * the softmax mass that the reward weights w^r of Eq. (6) put on A and on B (recomputed with the formula of
@@ -18,7 +22,7 @@ Usage (from the repository root, on a GPU; one T4 is enough):
   python -m experiments.guidance_trajectory \
       --raw_pool Lookahead_samples/Lookahead_SD15_DPM5_n50_seed100 \
       --rs_pool Lookahead_samples/RSLookahead_SD15_DPM5_n50_sig1.0_M4_seed100 \
-      --prompt_indices 98 --out_dir <drive>/extra_experiments/G4_trajectory
+      --prompt_indices 98,138,80,12,331,457 --verify_plain --out_dir <drive>/extra_experiments/G4_trajectory
 
 Outputs (per prompt and method): trajectory_<method>_<idx>.json, previews_<method>_<idx>.png (one row per
 particle, one column per preview step, the last column being the final image), final_<method>_<idx>_<n>.png; and
@@ -33,6 +37,7 @@ import numpy as np
 import torch
 
 from experiments import pool_tools as pt
+from rslidar_utils import prompt_seed
 
 METHODS = ("lidar", "rs")  # LiDAR follows the raw pool, RS-LiDAR the smoothed pool (same latents)
 
@@ -205,13 +210,22 @@ def run_prompt(pipe, vae, score_fn, args, idx, prompt, out_dir):
         logger = TrajectoryLogger(vae, refs, cand, rew, a_m, b_m, args.lmbda, args.resample_t_end, prompt, score_fn,
                                   parse_int_list(args.preview_steps), reward_every=args.reward_every)
         fkd_args = build_fkd_args(args, pools[m])
-        torch.manual_seed(args.seed)  # same initial noise and DDPM noise for both methods
+        seed = prompt_seed(args.seed, idx)  # as LiDAR_sampling.py --per_prompt_seed: same noise for both methods
+        torch.manual_seed(seed)
         t0 = time.time()
         with torch.no_grad():
             result = pipe([prompt] * args.num_particles, prompt_idx=idx, num_inference_steps=args.num_inference_steps,
                           eta=args.eta, fkd_args=fkd_args, callback_on_step_end=logger,
                           callback_on_step_end_tensor_inputs=["latents", "x0_preds"])
         finals = list(ls._extract_pil_images(result))
+        identical_to_plain = None
+        if args.verify_plain:  # same run without the observer: the images must not change
+            torch.manual_seed(seed)
+            with torch.no_grad():
+                plain = list(ls._extract_pil_images(pipe([prompt] * args.num_particles, prompt_idx=idx,
+                                                         num_inference_steps=args.num_inference_steps, eta=args.eta,
+                                                         fkd_args=build_fkd_args(args, pools[m]))))
+            identical_to_plain = all(np.array_equal(np.asarray(a), np.asarray(b)) for a, b in zip(finals, plain))
         for n, im in enumerate(finals):
             im.save(os.path.join(out_dir, f"final_{m}_{idx:05d}_{n}.png"))
         x_final = pt.pil_to_tensor(finals)
@@ -221,13 +235,15 @@ def run_prompt(pipe, vae, score_fn, args, idx, prompt, out_dir):
         preview_grid(rows).save(os.path.join(out_dir, f"previews_{m}_{idx:05d}.png"))
         summary = {"final_l2_A": d_final[:, 0].tolist(), "final_l2_B": d_final[:, 1].tolist(),
                    "final_R": np.asarray(r_final, dtype=float).tolist(), "seconds": time.time() - t0,
-                   "preview_steps": sorted(logger.previews)}
+                   "preview_steps": sorted(logger.previews), "seed": seed,
+                   "identical_to_plain_run": identical_to_plain}
         json.dump({"method": m, "prompt_index": idx, "prompt": prompt, "A_index_in_method_order": a_m,
                    "B_index_in_method_order": b_m, "R_A": float(r_ab[0]), "R_B": float(r_ab[1]), "l2_AB": l2_ab,
                    "record": logger.rec, "summary": summary, "args": vars(args)}, open(js, "w"), indent=1)
         out["methods"][m] = summary
         print(f"  {m}: final L2 to A {np.mean(summary['final_l2_A']):.1f}, to B {np.mean(summary['final_l2_B']):.1f}, "
-              f"final R {np.mean(summary['final_R']):+.3f} ({summary['seconds']:.0f} s)", flush=True)
+              f"final R {np.mean(summary['final_R']):+.3f}; identical without logging: {identical_to_plain} "
+              f"({summary['seconds']:.0f} s)", flush=True)
     return out
 
 
@@ -257,7 +273,11 @@ def build_parser():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--raw_pool", required=True, help="LiDAR lookahead pool (raw ImageReward)")
     p.add_argument("--rs_pool", required=True, help="RS lookahead pool (smoothed scores, same latents)")
-    p.add_argument("--prompt_indices", default="98", help="comma-separated GenEval prompt indices")
+    p.add_argument("--prompt_indices", default="98,138,80,12,331,457",
+                   help="comma-separated GenEval prompt indices (default: the paper's examples 98, 138, 80 and three "
+                        "prompts with A != B drawn at random, seed 2026)")
+    p.add_argument("--verify_plain", action="store_true",
+                   help="repeat each run without the step callback and check the final images are identical")
     p.add_argument("--prompt_path", default=pt.DEFAULT_METADATA)
     p.add_argument("--model_name", default="runwayml/stable-diffusion-v1-5")
     p.add_argument("--num_inference_steps", type=int, default=100)

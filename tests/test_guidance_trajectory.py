@@ -58,6 +58,19 @@ class TestGuidanceTrajectory(unittest.TestCase):
         self.assertTrue(fk["use_rag"]); self.assertFalse(fk["use_smc"])
         self.assertEqual((fk["lmbda"], fk["scale"], fk["resampling_t_end"], fk["top_k"]), (5000.0, 12.5, 200, 50))
 
+    def test_seed_follows_per_prompt_seed_of_lidar_sampling(self):
+        """The script seeds each prompt as `LiDAR_sampling.py --per_prompt_seed` does, so the images are regenerable."""
+        from rslidar_utils import prompt_seed
+        self.assertEqual(prompt_seed(100, 98), 198)
+        src = open(os.path.join(ROOT, "LiDAR_sampling.py"), encoding="utf-8").read()
+        self.assertIn("torch.manual_seed(prompt_seed(args.seed, real_idx))", src)
+        mod = open(os.path.join(ROOT, "experiments", "guidance_trajectory.py"), encoding="utf-8").read()
+        self.assertIn("prompt_seed(args.seed, idx)", mod)
+        args = gt.build_parser().parse_args(["--raw_pool", "a", "--rs_pool", "b", "--out_dir", "o"])
+        self.assertEqual(gt.parse_int_list(args.prompt_indices)[:3], [98, 138, 80])
+        self.assertEqual((args.seed, args.num_inference_steps, args.eta, args.lmbda, args.num_particles),
+                         (100, 100, 1.0, 5000.0, 4))
+
     def test_help_runs(self):
         out = subprocess.run([sys.executable, "-m", "experiments.guidance_trajectory", "--help"], cwd=ROOT,
                              capture_output=True, text=True)

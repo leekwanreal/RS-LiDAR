@@ -1030,23 +1030,23 @@ Ba notebook trong [`G_mechanism/`](G_mechanism/), bản sao ở thư mục gốc
 ---
 
 <a id="5-cổng-quyết-định"></a>
-### T17 · (tác giả) · G4: quỹ đạo guidance của đúng ví dụ trong bài (sau góp ý của thầy 1/12)
+### T17 · (tác giả) · G4: quỹ đạo guidance tới A và B, cấu hình Table 1 (sau góp ý của thầy 1/12)
 
 | | |
 |---|---|
-| 📓 Notebook | [`G4_Example_Trajectory_Kaggle.ipynb`](G_mechanism/G4_Example_Trajectory_Kaggle.ipynb) |
-| 🖥️ GPU | **Kaggle T4 ×1** (như lần chạy gốc), Internet ON; Colab T4 cũng được |
-| ⏱️ Thời gian | ~5 phút mỗi prompt; mặc định 98, 138, 80 ≈ 15–20 phút (`ONLY_98 = True` để chỉ chạy 98); chạy tiếp được |
-| 📤 Nộp lại | `G4_trajectory.zip` ở `/kaggle/working` (hoặc `G4_report.md`) |
+| 📓 Notebook | [`G4_Trajectory_Table1_SD15_Colab.ipynb`](G_mechanism/G4_Trajectory_Table1_SD15_Colab.ipynb) |
+| 🖥️ GPU | **Colab T4** (cần Drive: pool Table 1 nằm trên Drive) |
+| ⏱️ Thời gian | ~8–10 phút mỗi prompt; mặc định 6 prompt ≈ 1 giờ (`ONLY_98 = True` để chỉ chạy 98); chạy tiếp được |
+| 📤 Nộp lại | `G4_report.md` và thư mục `trajectory/` trong `MyDrive/RS-LiDAR/extra_experiments/G4_trajectory/` |
 
-**🎯 Mục tiêu.** Thầy hướng dẫn (1/12) xin hình ví dụ kèm quỹ đạo của LiDAR. Ảnh LiDAR / RS-LiDAR của bài (Figure 1, D.5) đến từ lần chạy Kaggle 14/10 của `experiments/landscape_slicing.py` (seed 42, λ = 1500, M = 16 CRN, DDIM-50, pool ứng viên riêng), tất định theo seed, code không đổi về tính toán. `experiments/example_trajectory.py` gọi lại chính các hàm đó: sinh lại pool và ảnh, **so với dấu vân tay ảnh trong bài** (`experiments/example_reference.py`: `bitwise` / `visual` / `different`; tự thử λ = 5000 nếu 1500 không khớp), rồi chạy lại LiDAR và RS-LiDAR có ghi log qua callback (kiểm tra ảnh cuối trùng lần tham chiếu) và lưu A, B thật của lần chạy đó.
+**🎯 Mục tiêu.** Hình ví dụ + quỹ đạo của LiDAR theo góp ý của thầy, **cùng cấu hình với mọi số cạnh nó**: pool Table 1 (DPM-5, K = 50, seed 100; R̄σ σ = 1, M = 4, i.i.d.; đây cũng là pool của Table 4 và đường 371 prompt), Phase 2 DDPM-100, η = 1, scale 12.5, λ = 5000, 4 hạt, t_end 200. Seed mỗi prompt = seed của `LiDAR_sampling.py --per_prompt_seed` (100 + idx): hai phương pháp cùng nhiễu, ảnh sinh lại được bằng entry point chuẩn. A, B là ứng viên đứng đầu thật của pool (ảnh được lưu). Prompt 98, 138, 80 (ví dụ hiện có) + 12, 331, 457 (A ≠ B, rút ngẫu nhiên seed 2026).
 
-**⏸ Kiểm tra:** mục 4 in `✅ Chạy thử đạt`; mục 5 in `reproduction of the paper images: ... bitwise/visual` và `logged run identical to reference run: True`; mục 6 in `✅ Ảnh trùng với ảnh trong bài`.
+**⏸ Kiểm tra:** mục 5 in hai dòng ✅ pool; mục 5b in A ≠ B cho mọi prompt; mục 6 in `✅ lidar/rs: ảnh không đổi khi bỏ ghi log`.
 
 | Kết quả | Làm gì |
 |---|---|
-| ✅ Ảnh trùng (`bitwise`/`visual`) | Vẽ hình D.5 (`tools/plot_trajectory_d5.py`); thay cột A, B của Figure 1 bằng A, B thật của lần chạy này; ghi cấu hình của ví dụ ở D.5 |
-| ⚠️ Ảnh không trùng | Gửi nguyên báo cáo; không dùng quỹ đạo này cho ảnh trong bài |
+| ✅ Chạy xong | Thay ảnh ví dụ ở Figure 1 (A, B, LiDAR, RS-LiDAR) và D.5 bằng ảnh của lần chạy này; hình quỹ đạo + bảng 6 prompt ở D.5 (`tools/plot_trajectory_d5.py`) |
+| ⚠️ Prompt 98 không minh họa được (ví dụ RS-LiDAR cũng không ra ngựa) | Dùng prompt khác trong 6 prompt làm ví dụ, ghi rõ ở D.5; vẫn báo cả 6 |
 
 ## 5. Cổng quyết định
 
