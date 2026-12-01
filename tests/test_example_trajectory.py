@@ -69,11 +69,33 @@ class TestExampleTrajectory(unittest.TestCase):
         self.assertTrue(et.reproduced({"rs": {"verdict": "bitwise"}, "lidar": {"verdict": "visual"}}))
         self.assertFalse(et.reproduced({"rs": {"verdict": "different"}}))
 
+    def test_compare_phase1(self):
+        from experiments.example_reference import REFERENCE_PHASE1
+        ref = REFERENCE_PHASE1[98]
+        ok, gaps = et.compare_phase1({"r_mean": ref["r_mean"], "r_max": ref["r_max"], "r_min": ref["r_min"]}, ref)
+        self.assertTrue(ok)
+        self.assertEqual(max(gaps.values()), 0.0)
+        ok, gaps = et.compare_phase1({"r_mean": -0.1369, "r_max": 1.8445, "r_min": -2.1806}, ref)  # the 1/12 Kaggle run
+        self.assertFalse(ok)
+        self.assertGreater(gaps["r_max"], 0.01)
+
+    def test_torch_candidates(self):
+        from experiments import torch_versions as tv
+        times = {"2.6.0": "2025-01-29T17:00:00Z", "2.5.1": "2024-10-29T17:00:00Z", "2.5.0": "2024-10-17T17:00:00Z",
+                 "2.7.0": "2025-04-23T17:00:00Z", "2.7.1": "2025-06-04T17:00:00Z", "2.8.0rc1": "2025-07-01T00:00:00Z",
+                 "2.9.0": "2025-10-15T00:00:00Z", "1.13.1": "2022-12-15T00:00:00Z"}
+        self.assertEqual(tv.pick_latest_patches(times, "2025-10-01T00:00:00Z", 3), ["2.7.1", "2.6.0", "2.5.1"])
+        self.assertEqual(tv.torchvision_spec("2.6.0"), "0.21.*")
+        c = tv.candidates(times, "2025-10-01T00:00:00Z", 1)
+        self.assertEqual(c[0], ("2.7.1", "0.22.*", "pypi"))
+        self.assertEqual(len(c), len(tv.INDEXES))
+
     def test_help_runs(self):
         out = subprocess.run([sys.executable, "-m", "experiments.example_trajectory", "--help"], cwd=ROOT,
                              capture_output=True, text=True, env=dict(os.environ, PYTHONIOENCODING="utf-8"))
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("--configs", out.stdout)
+        self.assertIn("--probe", out.stdout)
 
 
 if __name__ == "__main__":

@@ -98,3 +98,15 @@ REFERENCE = {
 # Configuration that reproduces the paper images with the Table 1 hyperparameters (run 5 of 14/10/2026).
 REFERENCE_CONFIG = dict(seed=42, lmbda=5000.0, num_lookahead=50, lookahead_steps=5, sigma=1.0, mc_samples=4,
                         use_crn=True, guidance_scale=12.5, particle_scale=12.5, target_steps=50, resampling_t_end=200)
+
+# Exact Phase 1 statistics of the raw ImageReward over the 50 candidates in the original runs (run 5 for 98 and 80,
+# the later run for 138; the raw scores do not depend on lambda or M), and the ImageReward of the Vanilla image.
+# An environment reproduces the original one only if these match to float precision.
+REFERENCE_PHASE1 = {
+    98: dict(r_mean=-0.12434899061918259, r_max=1.8327654600143433, r_min=-2.166829824447632,
+             r_unsteered=-1.8639154434204102),
+    80: dict(r_mean=0.25799560546875, r_max=1.8664507865905762, r_min=-1.6336803436279297,
+             r_unsteered=-0.34029722213745117),
+    138: dict(r_mean=-0.8536806702613831, r_max=1.0697245597839355, r_min=-2.235856771469116,
+              r_unsteered=-2.00056529045105),
+}

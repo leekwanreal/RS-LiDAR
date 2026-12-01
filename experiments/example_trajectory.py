@@ -90,6 +90,29 @@ def reproduced(check):
     return bool(check) and all(c["verdict"] in ("bitwise", "visual") for c in check.values())
 
 
+def compare_phase1(stats, ref, tol=1e-6):
+    """(exact, gaps): exact if mean, max and min of the raw scores equal the original run's within tol."""
+    gaps = {k: abs(float(stats[k]) - float(ref[k])) for k in ("r_mean", "r_max", "r_min")}
+    return max(gaps.values()) <= tol, gaps
+
+
+def environment_versions():
+    """Versions of the libraries that decide the numerics of the run (printed and stored with every result)."""
+    import importlib
+    import platform
+    out = {"python": platform.python_version()}
+    out["torch"] = torch.__version__
+    out["cuda"] = torch.version.cuda
+    out["cudnn"] = torch.backends.cudnn.version() if torch.backends.cudnn.is_available() else None
+    out["gpu"] = torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
+    for mod in ("torchvision", "diffusers", "transformers", "timm", "ImageReward", "PIL", "numpy", "accelerate"):
+        try:
+            out[mod] = getattr(importlib.import_module(mod), "__version__", None)
+        except Exception:  # noqa: BLE001 - a missing package is reported, not fatal
+            out[mod] = None
+    return out
+
+
 def landscape_fkd_args(ds, idx, lmbda, scale, target_steps, t_end):
     """The guidance arguments of `landscape_slicing.run_phase2_target_steering` (LiDAR and RS-LiDAR branches)."""
     return dict(lmbda=lmbda, scale=scale, reward_type="ImageReward", num_particles=1, use_smc=False, use_rag=True,
@@ -145,6 +168,62 @@ def phase1(ls, pipe, ir_model, args, idx, prompt, mc_samples, device):
         pipe=pipe, vae=pipe.vae, ir_model=ir_model, prompt=prompt, real_idx=idx, num_particles=args.num_lookahead,
         guidance_steps=args.lookahead_steps, sigma=args.sigma, mc_samples=mc_samples, use_crn=args.use_crn,
         seed=args.seed, device=device)
+
+
+def unsteered_image(ls, pipe, prompt, idx, args, device):
+    """The Vanilla branch of `landscape_slicing.run_phase2_target_steering` (same noise, scheduler and call)."""
+    init_gen = torch.Generator(device=device).manual_seed(args.seed * 1000 + idx)
+    init_latents = torch.randn((1, 4, 64, 64), generator=init_gen, device=device,
+                               dtype=torch.float16 if "cuda" in device else torch.float32)
+    if ls.DDIMScheduler is not None and not isinstance(pipe.scheduler, ls.DDIMScheduler):
+        pipe.scheduler = ls.DDIMScheduler.from_config(pipe.scheduler.config)
+    with torch.inference_mode():
+        out = ls.StableDiffusionPipeline.__call__(pipe, prompt=prompt, num_inference_steps=args.target_steps,
+                                                  guidance_scale=args.guidance_scale, latents=init_latents.clone())
+    return ls.extract_single_pil_image(out)
+
+
+def probe(ls, pipe, ir_model, args, prompts, meta, device):
+    """Cheap check that this environment reproduces the original run exactly (no smoothing, no guidance).
+
+    Per prompt: Phase 1 raw scores (mean, max, min must equal the original to float precision) and the Vanilla image
+    (must be bitwise equal to the paper image). Also saves the five candidates ranked first by R. Writes probe.json.
+    """
+    from PIL import ImageDraw
+    from experiments.example_reference import REFERENCE_PHASE1
+    rows = []
+    for idx in prompts:
+        prompt = meta[idx]["prompt"]
+        ds_raw, _, p1 = phase1(ls, pipe, ir_model, args, idx, prompt, 0, device)  # M = 0: raw scores only
+        stats = {"r_mean": p1["r_vanilla_mean"], "r_max": p1["r_vanilla_max"], "r_min": p1["r_vanilla_min"]}
+        ref = REFERENCE_PHASE1.get(idx)
+        exact, gaps = compare_phase1(stats, ref) if ref else (None, None)
+        img = unsteered_image(ls, pipe, prompt, idx, args, device)
+        verdict, mad = compare_to_reference(img, f"{idx}_unsteered")
+        r = ds_raw.data[idx]["rewards"].numpy().astype(float)
+        top = np.argsort(-r)[:5]
+        pils = pt.to_pil(pt.decode(pipe.vae, ds_raw.data[idx]["latents"][list(top)], batch_size=5, clamp=True))
+        from PIL import Image
+        grid = Image.new("RGB", (5 * 256, 276), "white")
+        draw = ImageDraw.Draw(grid)
+        for j, (k, im) in enumerate(zip(top, pils)):
+            grid.paste(im.resize((256, 256)), (j * 256, 20))
+            draw.text((j * 256 + 4, 4), f"#{k}  R {r[k]:+.4f}", fill="black")
+        grid.save(os.path.join(args.out_dir, f"probe_top5_{idx:05d}.png"))
+        img.save(os.path.join(args.out_dir, f"probe_unsteered_{idx:05d}.png"))
+        row = dict(prompt_index=idx, phase1_exact=exact, phase1_gaps=gaps, phase1_stats=stats,
+                   unsteered=verdict, unsteered_thumb_diff=mad, top5=[[int(k), float(r[k])] for k in top])
+        rows.append(row)
+        print(f"probe prompt {idx}: Phase 1 exact {exact} (largest gap {max(gaps.values()) if gaps else float('nan'):.2e}) | "
+              f"Vanilla image {verdict} (thumb diff {mad:.2f}) | top-5 R " +
+              ", ".join(f"#{k} {r[k]:+.4f}" for k in top), flush=True)
+    env = environment_versions()
+    match = all(row["phase1_exact"] and row["unsteered"] == "bitwise" for row in rows)
+    json.dump({"env": env, "match": match, "prompts": rows}, open(os.path.join(args.out_dir, "probe.json"), "w"),
+              indent=1)
+    print("environment:", env, flush=True)
+    print(f"ENV MATCH: {match}", flush=True)
+    return match
 
 
 def run_prompt(ls, pipe, ir_model, score_fn, args, idx, prompt, device):
@@ -240,8 +319,12 @@ def main(args):
     else:
         device = "cpu"
     ls, pipe, ir_model = load_models(args.model_name, device)
-    score_fn = make_score_fn(ls, ir_model, device)
     meta = pt.load_metadata(args.prompt_path)
+    if args.probe:
+        probe(ls, pipe, ir_model, args, gt.parse_int_list(args.prompt_indices), meta, device)
+        return
+    score_fn = make_score_fn(ls, ir_model, device)
+    print("environment:", environment_versions(), flush=True)
     results = []
     for idx in gt.parse_int_list(args.prompt_indices):
         sfile = os.path.join(args.out_dir, f"summary_{idx:05d}.json")
@@ -252,7 +335,8 @@ def main(args):
         res = run_prompt(ls, pipe, ir_model, score_fn, args, idx, meta[idx]["prompt"], device)
         json.dump(res, open(sfile, "w"), indent=1)
         results.append(res)
-    json.dump({"prompts": results, "args": vars(args)}, open(os.path.join(args.out_dir, "summary.json"), "w"), indent=1)
+    json.dump({"prompts": results, "args": vars(args), "env": environment_versions()},
+              open(os.path.join(args.out_dir, "summary.json"), "w"), indent=1)
     print("wrote", os.path.join(args.out_dir, "summary.json"))
 
 
@@ -278,6 +362,9 @@ def build_parser():
     p.add_argument("--device", default=None)
     p.add_argument("--out_dir", required=True)
     p.add_argument("--resume", action="store_true")
+    p.add_argument("--probe", action="store_true",
+                   help="only check that this environment reproduces the original run (Phase 1 raw scores and the "
+                        "Vanilla image), writing probe.json; ~1 minute per prompt")
     return p
 
 
