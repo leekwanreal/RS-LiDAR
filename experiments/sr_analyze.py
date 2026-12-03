@@ -24,7 +24,7 @@ def build_parser():
     p.add_argument("--root", required=True)
     p.add_argument("--sigmas", default="0.008,0.016,0.031")
     p.add_argument("--sigma_ref", type=float, default=0.016)
-    p.add_argument("--seed", type=int, default=2026)
+    p.add_argument("--seed", type=int, default=100)
     return p
 
 

@@ -18,7 +18,7 @@ def build_parser():
     p.add_argument("--metrics", default="clipiqa,musiq,maniqa")
     p.add_argument("--sigmas", default="0,0.004,0.008,0.016,0.031,0.063")
     p.add_argument("--n_draws", type=int, default=2)
-    p.add_argument("--seed", type=int, default=2026)
+    p.add_argument("--seed", type=int, default=100)
     p.add_argument("--out", required=True)
     p.add_argument("--device", default="cuda")
     return p

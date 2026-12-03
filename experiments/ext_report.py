@@ -326,8 +326,8 @@ def sr_root_section(root, sub):
         L += [""]
         lid = {}
         for a, v in arms.items():
-            if a.startswith("lidar_raw_sc") and a.endswith("_seed0"):
-                lid[float(a[len("lidar_raw_sc"):-len("_seed0")])] = v
+            if a.startswith("lidar_raw_sc") and a.endswith("_seed100"):
+                lid[float(a[len("lidar_raw_sc"):-len("_seed100")])] = v
         if len(lid) >= 2:
             lo, hi = lid[min(lid)], lid[max(lid)]
             worse = [m for m in ("qalign_4bit", "maniqa", "dists") if m in lo and m in hi and
@@ -348,17 +348,17 @@ def sr_report(root):
          "thêm nhiễu Gaussian σ (thang pixel [−1, 1]; σ = 0.016 ≈ 2/255). Mọi metric khác là held-out: không "
          "metric nào trong số đó được dùng để chọn.", ""]
     L += ["## 1. S0 — tái lập SeeSR trên RealSR (cổng G1: lệch ≤ 3% so với SeeSR Table 2)", ""]
-    s = _load(os.path.join(root, "realsr", "base", "seed0_summary.json"))
+    s = _load(os.path.join(root, "realsr", "base", "seed100_summary.json"))
     if s:
         rows, ok = [], True
         for k, v in PAPER_REALSR.items():
             d = 100 * (s[k] - v) / v if k in s else None
             ok = ok and d is not None and abs(d) <= 3
             rows.append([_hdr(k), _f(s.get(k), 4), _f(v, 4), _f(d, 1, True) + "%"])
-        L += _table(["metric", "của mình (seed 0)", "SeeSR công bố", "lệch"], rows)
+        L += _table(["metric", "của mình (seed 100)", "SeeSR công bố", "lệch"], rows)
         L += ["", f"G1: {_verdict(ok)}", ""]
     else:
-        L += ["Chưa có `realsr/base/seed0_summary.json`.", ""]
+        L += ["Chưa có `realsr/base/seed100_summary.json`.", ""]
     ck = _load(os.path.join(root, "S0_checks.json"))
     if ck:
         L += [f"CLIPIQA chạy được trong env SeeSR (cần cho SMC): **{'có' if ck.get('clipiqa_in_seesr_env_ok') else 'không'}**.", ""]

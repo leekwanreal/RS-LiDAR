@@ -28,7 +28,7 @@ def build_parser():
     p.add_argument("--guide", default="clipiqa")
     p.add_argument("--sigmas", default="0.008,0.016,0.031")
     p.add_argument("--M", type=int, default=4)
-    p.add_argument("--seed", type=int, default=2026)
+    p.add_argument("--seed", type=int, default=100)
     p.add_argument("--img_dirs", default="")
     p.add_argument("--pool_root", default="")
     p.add_argument("--hr_dir", default="")

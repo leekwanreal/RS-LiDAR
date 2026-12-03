@@ -24,7 +24,7 @@ def test_rl_report(tmp_path):
     _w(f"{root}/R0_smoke.json", {"device": "L4", "kitchen-partial-v0": {
         "obs_dim": 60, "act_dim": 9, "n_constant_dims": 30, "seconds_per_planning_step": {"50": 0.2, "500": 1.5},
         "est_hours_per_episode_block_at_maxN": 0.12}})
-    run = f"{root}/runs/kitchen-partial-v0/stride4/seed0"
+    run = f"{root}/runs/kitchen-partial-v0/stride4/seed100"
     os.makedirs(run)
     for f in ("planner_ckpt_1000000.pt", "critic_ckpt_200000.pt", "policy_ckpt_1000000.pt", "critic_s1_ckpt_200000.pt"):
         open(os.path.join(run, f), "w").close()
@@ -35,8 +35,8 @@ def test_rl_report(tmp_path):
         task="kitchen-partial-v0", seed=0, stride=4, curve_raw_by_N={"5": 60, "50": 70, "150": 65, "500": 50},
         rs_by_sigma={"0.1": 55, "0.2": 64}, sigma_star=0.2, lidar_grid={"(10, 0.1)": 50, "(100, 0.3)": 60},
         lam_lidar=100, scale_lidar=0.3, smc_grid={"1": 40, "10": 55}, lam_fk=10, bank=bank))
-    _w(f"{root}/pilot/kitchen-partial-v0/stride4/seed0/bank/bank_summary.json", bank)
-    _w(f"{root}/eval/kitchen-partial-v0/seed0/mcss_raw_N500.summary.json", dict(
+    _w(f"{root}/pilot/kitchen-partial-v0/stride4/seed100/bank/bank_summary.json", bank)
+    _w(f"{root}/eval/kitchen-partial-v0/seed100/mcss_raw_N500.summary.json", dict(
         arm="mcss_raw_N500", n=100, mean_score=50.0, success_rate=0.8, mean_selected_value=0.3, mean_exec_dev=0.4))
     _w(f"{root}/summary_kitchen-partial-v0.json", {"arms": {"mcss_raw_N500": {
         "per_seed": [{"score": 50.0}, {"score": 52.0}], "mean": 51.0, "std": 1.4, "n_seeds": 2}},
@@ -52,7 +52,7 @@ def test_rl_report(tmp_path):
 
 def test_sr_report(tmp_path):
     root = str(tmp_path)
-    _w(f"{root}/realsr/base/seed0_summary.json", dict(n=100, **ext_report.PAPER_REALSR))
+    _w(f"{root}/realsr/base/seed100_summary.json", dict(n=100, **ext_report.PAPER_REALSR))
     _w(f"{root}/S0_checks.json", {"clipiqa_in_seesr_env_ok": True})
     _w(f"{root}/S1_noise_response.json", {"results": {"clipiqa": {
         "0": {"mean": 0.7, "spearman_vs_clean": 1.0}, "0.016": {"mean": 0.6, "spearman_vs_clean": 0.9}}}})
@@ -64,8 +64,8 @@ def test_sr_report(tmp_path):
                       "top1_retention_rs": {"rs_0.016": 0.5}, "hf_bias_spearman": {"rs_0.016": 0.1}, "flip_rate": 0.5,
                       "lead_A_over_B_flipped": {"raw": 0.02}, "pct_A_ahead_flipped": {"raw": 100.0},
                       "abs_spearman_guide_vs_heldout": {"maniqa": 0.5, "musiq": 0.8}},
-        "arms": {"lidar_raw_sc3_seed0": {"n": 10, "clipiqa": 0.7, "dists": 0.2},
-                 "lidar_raw_sc12.5_seed0": {"n": 10, "clipiqa": 0.85, "dists": 0.25}}})
+        "arms": {"lidar_raw_sc3_seed100": {"n": 10, "clipiqa": 0.7, "dists": 0.2},
+                 "lidar_raw_sc12.5_seed100": {"n": 10, "clipiqa": 0.85, "dists": 0.25}}})
     ext_report.main(["--exp", "sr", "--root", root])
     md = open(f"{root}/BAO_CAO_SR.md", encoding="utf-8").read()
     assert "G1: **ĐẠT**" in md

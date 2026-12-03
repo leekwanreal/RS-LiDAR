@@ -1207,7 +1207,7 @@ Kế hoạch đầy đủ: `docs/README_CONTEXT.md` mục 120. Notebook trong `R
 | 5 | R4_FullEval_Colab | Episode test: MCSS theo N (V và V̄σ*), control (M = 1, softmax, ensemble mean/LCB, critic có nhiễu), LiDAR thô vs RS-LiDAR, SMC vs RS-SMC | theo số đo R0 |
 | 6 | R5_Analyze_Colab | Gộp 3 seed: mean ± std, hiệu ghép cặp theo seed | CPU |
 
-**Tham số chốt ở R2 rồi mới chạy R4** (ghi vào pre-registration `experiment_outputs/results/R_rl_planning/R_preregistration.json`). Episode dev id ≥ 900000, test id 0..n−1.
+**Tham số chốt ở R2 rồi mới chạy R4** (ghi vào pre-registration `experiment_outputs/results/R_rl_planning/R_preregistration.json`). Episode dev id ≥ 900000, test id 0..n−1. **Seed train: 100, 50, 150 (chạy seed 100 trước cho mọi task)**; pilot R2 dùng kitchen-partial seed 100; seed đánh giá cố định 100.
 
 <a id="t20"></a>
 ### T20 — Mở rộng SR: SeeSR + CLIPIQA (bài toán mới, chấm bằng ảnh HR gốc)
@@ -1219,6 +1219,6 @@ Notebook trong `S_super_resolution/`, bản sao ở gốc `RS-LiDAR/`. GPU: **L4
 | 1 | S0_SeeSR_Env_Repro_Colab | Env + trọng số + dữ liệu; **G1** tái lập SeeSR trên RealSR (±3%); kiểm CLIPIQA chạy trong env SeeSR (cho SMC) |
 | 2 | S1_Pilot_Params_Colab | 30 ảnh dev: phản ứng IQA với nhiễu; pool 16 → G2–G5; LiDAR 3 mức scale; ghi `sr_pilot_choice.json` |
 | 3 | S2_BoN_Pool_Colab | Pool 16 mẫu RealSR + DRealSR, mọi quy tắc chọn trên cùng pool (thô, làm mượt, TTA, blur, score-noise, ensemble, MUSIQ) |
-| 4 | S3_LiDAR_Colab | LiDAR thô vs RS-LiDAR: quét 5 scale (RealSR, seed 0) cho đường Pareto; 3 seed ở scale chính |
-| 5 | S4_SMC_Colab | SMC thô vs RS-SMC, RealSR, 1 seed (chỉ khi S0 đạt kiểm CLIPIQA) |
+| 4 | S3_LiDAR_Colab | LiDAR thô vs RS-LiDAR: quét 5 scale (RealSR, seed 100) cho đường Pareto; seed 100, 50, 150 ở scale chính (lượt 1 seed 100, lượt 2 seed 50 và 150), kèm SeeSR gốc cùng seed |
+| 5 | S4_SMC_Colab | SMC thô vs RS-SMC, RealSR, seed 100 (chỉ khi S0 đạt kiểm CLIPIQA) |
 | 6 | S5_Score_HeldOut_Colab | Held-out (Q-Align 4-bit, MANIQA, TOPIQ, MUSIQ, NIQE, PSNR-Y, SSIM, LPIPS, DISTS, PSNR so LR), phân tích, nén lưu trữ |

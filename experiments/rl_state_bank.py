@@ -35,7 +35,7 @@ def build_parser():
     p.add_argument("--n_profile", type=int, default=16)
     p.add_argument("--M", type=int, default=4)
     p.add_argument("--extra_critics", default="")
-    p.add_argument("--base_seed", type=int, default=2026)
+    p.add_argument("--base_seed", type=int, default=100)
     p.add_argument("--device", default="cuda")
     p.add_argument("--cleandiffuser_root", default=None)
     return p

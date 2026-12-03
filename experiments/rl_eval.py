@@ -37,7 +37,7 @@ def build_parser():
     p.add_argument("--episodes", type=int, default=50)
     p.add_argument("--episode_start", type=int, default=0)
     p.add_argument("--block", type=int, default=50, help="episodes run in lockstep")
-    p.add_argument("--base_seed", type=int, default=2026)
+    p.add_argument("--base_seed", type=int, default=100)
     p.add_argument("--max_steps", type=int, default=None, help="cap episode length (smoke tests only)")
     p.add_argument("--out_dir", required=True)
     p.add_argument("--device", default="cuda")
