@@ -48,18 +48,18 @@ T19 tốn nhiều giờ GPU hơn. Nếu tài khoản mở được 2 phiên cùn
 
 **🎯 Mục tiêu.** Mỗi bước, DV sinh N kế hoạch, critic V chấm, chọn kế hoạch V cao nhất, thực hiện một hành động rồi lập lại. V là mạng học được nên **có thể bị lừa**: N càng lớn càng dễ gặp kế hoạch vô lý mà V chấm cao. Câu hỏi: (1) điểm thật có giảm khi N tăng không; (2) chọn bằng V̄σ có giữ được điểm không; (3) vì sao (cơ chế); (4) các cách "chữa" khác (ensemble, pessimism, train có nhiễu, chỉnh nhiệt độ) có làm được như vậy không.
 
-**Task:** `kitchen-partial-v0`, `kitchen-mixed-v0` (robot làm 4 việc trong bếp, mỗi việc 25 điểm), `antmaze-medium-play-v2` (robot kiến tìm đường, tới đích = 100). Điểm là normalized score D4RL × 100.
+**Task:** `kitchen-partial-v0`, `kitchen-mixed-v0` (robot làm 4 việc trong bếp, mỗi việc 25 điểm). AntMaze đã bỏ (3/12/2026): R0 đo N = 500 mất ≈ 33 giờ T4 cho 50 episode. Điểm là normalized score D4RL × 100.
 
 **Tham số (đã đặt sẵn trong notebook):**
 
 | Thành phần | Giá trị |
 |---|---|
 | DV | cấu hình gốc; planner DDIM 20 bước; train 1M bước, critic lấy checkpoint 200k |
-| N (số kế hoạch ứng viên) | mặc định DV 150 (Kitchen) / 50 (AntMaze); lưới {5, 10, 50, 150, 500} (Kitchen), {5, 50, 500} (AntMaze) |
+| N (số kế hoạch ứng viên) | mặc định DV 150 (Kitchen); lưới {5, 10, 50, 150, 500} |
 | R̄σ | M = 4; σ theo đơn vị std của trạng thái chuẩn hoá; pilot σ ∈ {0.05, 0.1, 0.2, 0.3, 0.5} cho **hai loại nhiễu**: độc lập từng ô (như bài) và trơn theo thời gian (ℓ = 3 bước kế hoạch, kế hoạch nhiễu không bị giật). Pilot tự chọn loại tốt hơn trên dev (hoà thì giữ độc lập); R3, R4 tự đọc lựa chọn này |
 | LiDAR | K = 150 kế hoạch lookahead (DDIM 5 bước); pilot λ ∈ {10, 100, 1000} × scale ∈ {0.1, 0.3, 1}; lái khi t > 0.2 |
 | SMC | 8 particle, resample bước 4, 8, 12, 16 + cuối; pilot λ_FK ∈ {1, 10, 100} |
-| Episode | dev (chọn tham số): id 900000–900019, 20 episode mỗi ô; test: id 0–99 (Kitchen), 0–49 (AntMaze) |
+| Episode | dev (chọn tham số): id 900000–900019, 20 episode mỗi ô; test: id 0–99 (Kitchen) |
 | Seed | train **100**; seed đánh giá cố định 100 (mọi phương pháp chạy trên **đúng cùng** các episode → so sánh ghép cặp) |
 
 λ, scale, λ_FK được chọn sao cho **baseline thô** tốt nhất, rồi RS dùng nguyên: baseline được lợi thế.
@@ -76,13 +76,13 @@ Mọi notebook: upload lên Colab, **L4**, **Run all**. Bị ngắt thì Run all
 | ⏸ | — | — | **Gửi `BAO_CAO_RL.md` + `pilot_choice_*.json`, chờ tác giả khoá pre-registration** | — |
 | **Q4** | `R1_TrainDV_Colab` | `TRAIN_MAIN = False`, `TRAIN_EXTRA_CRITICS = True`, `NOISE_AUG_SIGMA = σ*` (lấy trong báo cáo) | Train 5 critic phụ (4 ensemble + 1 có nhiễu) cho các đối chứng | ~5 × 30–60 phút |
 | **Q5** | `R3_StateBank_Colab` rồi `R4_FullEval_Colab` | `TASK`, `SEED = 100` | R3: cơ chế trên 2000 trạng thái. R4: mọi phương pháp trên episode test | R3 ~1 h; R4 theo số đo ở Q1 |
-| **Q6** | lặp Q2 → Q4 → Q5 | `kitchen-mixed-v0`, rồi `antmaze-medium-play-v2` (đều `SEED = 100`) | Đủ seed 100 của cả 3 task | |
+| **Q6** | lặp Q2 → Q4 → Q5 | `kitchen-mixed-v0` (`SEED = 100`) | Đủ seed 100 của cả 2 task | |
 | **Q7** | `R5_Analyze_Colab` | — | Tổng hợp mọi task-seed đã có, nén lưu trữ | CPU, vài phút |
 
 Nếu cổng 15/12 chọn biến thể stride 1 (xem bảng 📊): đặt `STRIDE_OVERRIDE = 1` ở **mọi** notebook R1–R4 từ đó về sau.
 
 **⏸ Chỗ cần xem sau mỗi bước** (đều có trong `BAO_CAO_RL.md`):
-- **Q1:** mục 1 của báo cáo: bảng `task · obs · act · chiều hằng · giây/bước · giờ/50 ep`. Phải đủ 4 task; Kitchen obs 60 / act 9, AntMaze obs 29 / act 8, Maze2D obs 4 / act 2.
+- **Q1:** mục 1 của báo cáo: bảng `task · obs · act · chiều hằng · giây/bước · giờ/50 ep`. Đã chạy 3/12 (T4): đủ 2 task Kitchen, obs 60 / act 9.
 - **Q2, Q4:** mục 2: dòng của task-seed vừa train có `planner 1000k`, `critic 200k: có`, `policy 1M: có`, trạng thái `xong`; sau Q4 cột `critic thêm` = `s1, s2, s3, s4, s9`. Log train in loss giảm dần.
 - **Q3:** mục 3 (bảng điểm theo N, bảng σ, lưới LiDAR, bảng SMC, **bảng Cổng 15/12**) và mục 4 (state bank).
 - **Q5, Q6:** mục 4 (state bank của task-seed) và mục 5 (bảng từng phương pháp).
@@ -104,7 +104,7 @@ Tên phương pháp đọc thế nào (báo cáo có cột "nghĩa"): `mcss_raw_
 
 **🌟 Kết quả lý tưởng**
 
-- **Q1:** cả 4 task in đủ thông số; điểm của hành động ngẫu nhiên ≈ 0. N = 500 trên AntMaze chậm nhất: cột `giờ/50 ep` cho biết đánh giá AntMaze có kham nổi không.
+- **Q1:** cả 2 task Kitchen in đủ thông số; điểm của hành động ngẫu nhiên ≈ 0.
 - **Q3 (pilot), mốc kiểm tra tái lập:** điểm dev kitchen-partial ở **N = 150** (mặc định DV) khoảng **70–95** (DV công bố khoảng 94; issue của DV ghi khoảng 80 trên GPU khác). **Dưới 50 gần như chắc chắn train hoặc nạp checkpoint sai → báo nhóm trước khi làm tiếp.**
 - **Q3, cổng:** (1) điểm ở N = 500 thấp hơn N = 50 ít nhất 5 điểm; (2) flip rate > 0 và tỉ lệ "A dẫn" giảm khi s tăng (ví dụ 100% ở s = 0 xuống dưới 50% ở s ≥ σ\*); (3) argmax V̄σ\* ở N = 500 gỡ lại ít nhất một nửa mức giảm.
 - **R3 (cơ chế):** lead của A **dương ở s = 0 nhưng về 0 hoặc âm khi s > 0** (A chỉ dẫn khi không bị xê dịch = điểm ảo); tỉ lệ "đổi argmax" tăng theo N; Kendall τ giữa V và V̄σ **dương rõ** (≥ 0.5: R̄σ không chấm ngẫu nhiên).
@@ -120,7 +120,7 @@ Tên phương pháp đọc thế nào (báo cáo có cột "nghĩa"): `mcss_raw_
 - **Hết RAM/VRAM khi đánh giá N = 500:** giảm `--block 50` thành `--block 25` trong cell cấu hình của R4.
 - **R3/R4 báo `Chưa train xong (R1)`:** task-seed đó chưa có `planner_ckpt_1000000.pt`; chạy xong R1.
 - **Không** chạy R4 trước khi pre-registration được khoá. Không đổi tham số pilot sau khi đã nhìn kết quả test.
-- AntMaze dùng DiT sâu hơn (depth 8) và episode dài 1000 bước: train và đánh giá lâu hơn Kitchen nhiều. Nếu Q1 cho thấy N = 500 AntMaze quá chậm, phạm vi AntMaze sẽ được chốt lại ở cổng 15/12 (ví dụ chỉ N ∈ {5, 50, 500}, ít episode hơn).
+- AntMaze (DiT depth 8, episode 1000 bước) đã bỏ 3/12/2026: R0 đo N = 500 mất ≈ 118 giây mỗi bước trên T4, tức ≈ 33 giờ cho 50 episode.
 
 **📊 Đọc kết quả và làm gì tiếp**
 

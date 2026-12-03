@@ -90,19 +90,19 @@ Dòng dưới bảng: "RS-SMC − SMC (cùng λ(t)): hiệu Mean MOCK +0.162, RS
 ## 3. RL · Diffusion Veteran trên D4RL (Quân, seed 100)
 
 Mọi bước gửi **`BAO_CAO_RL.md`** (Drive `RS-LiDAR/extra_experiments/R_rl_planning/`). Điểm = normalized score D4RL × 100
-(Kitchen: 25 điểm mỗi việc trong 4 việc; AntMaze: 100 = tới đích).
+(Kitchen: 25 điểm mỗi việc trong 4 việc). AntMaze đã bỏ 3/12/2026.
 
 ### R0 · môi trường và tốc độ
 
 | task | obs | act | giây/bước (N50 / N150 / N500) | giờ/50 ep ở N500 |
 |---|---|---|---|---|
-| kitchen-partial-v0 | THẬT 60 | THẬT 9 | MOCK 0.4 / 1.0 / 3.1 s | MOCK 0.2 |
-| kitchen-mixed-v0 | THẬT 60 | THẬT 9 | MOCK 0.4 / 1.0 / 3.1 s | MOCK 0.2 |
-| antmaze-medium-play-v2 | THẬT 29 | THẬT 8 | MOCK 1.2 / 3.4 / 11.0 s | MOCK 3.1 |
+| kitchen-partial-v0 | THẬT 60 | THẬT 9 | THẬT (T4, 3/12) 2.26 / 6.52 / 22.51 s | THẬT (T4) 1.75 |
+| kitchen-mixed-v0 | THẬT 60 | THẬT 9 | THẬT (T4, 3/12) 2.43 / 6.89 / 23.33 s | THẬT (T4) 1.81 |
+| antmaze-medium-play-v2 (đã bỏ) | THẬT 29 | THẬT 8 | THẬT (T4, 3/12) 11.08 / 33.44 / 118.49 s | THẬT (T4) 32.9 |
 | maze2d-large-v1 | THẬT 4 | THẬT 2 | MOCK 0.3 / 0.8 / 2.4 s | MOCK 0.5 |
 
-(obs/act là số chiều cố định của D4RL: sai là lỗi môi trường.) **Tốt khi:** đủ 4 task, `cuda True`; cột giờ cho
-biết AntMaze ở N = 500 có kham nổi không.
+(obs/act là số chiều cố định của D4RL: sai là lỗi môi trường.) **Tốt khi:** đủ 2 task Kitchen, `cuda True`. R0 đã chạy 3/12
+(T4); AntMaze bỏ vì N = 500 mất ≈ 33 giờ T4 cho 50 episode.
 
 ### R1 · train DV
 
