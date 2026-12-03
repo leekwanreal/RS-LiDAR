@@ -10,6 +10,8 @@
 
 **Phân công:** **Hiếu** làm T1, T3, T5, T7 ([mục 4A](#4a-việc-của-hiếu)); **Quân** làm T2, T4, T6, T8, T9 ([mục 4B](#4b-việc-của-quân)); **tác giả** làm T10 ([mục 4C](#4c-việc-của-tác-giả)). Mỗi người chỉ cần đọc phần của mình, làm theo thứ tự.
 
+**Mở rộng miền mới (3/12):** **Quân** làm T19 (RL), **Hiếu** làm T20 (super-resolution): xem file riêng [`PHAN_CONG_T19_T20_RL_SR.md`](PHAN_CONG_T19_T20_RL_SR.md).
+
 ---
 
 ## Mục lục
@@ -1194,31 +1196,7 @@ Bỏ ngày 17/11/2026 vì giới hạn GPU: thí nghiệm chỉ để vào appen
 **Vị trí trong bài.** Một câu ở Section 6.2 ("SMC with λ_FK ∈ {3, 30} reaches … at N = 4, below RS-SMC") và một dòng ở appendix.
 
 <a id="t19"></a>
-### T19 — Mở rộng RL: Diffusion Veteran trên D4RL (miền mới, chấm bằng return thật)
-
-Kế hoạch đầy đủ: `docs/README_CONTEXT.md` mục 120. Notebook trong `R_rl_planning/`, bản sao ở gốc `RS-LiDAR/`. GPU: **L4**. Mọi notebook Run all được, tự resume, lưu Drive (`MyDrive/RS-LiDAR/extra_experiments/R_rl_planning/`), tự ngắt khi xong.
-
-| Thứ tự | Notebook | Việc | Thời gian (ước, đo lại) |
-|---|---|---|---|
-| 1 | R0_EnvSetup_Smoke_Colab | Dựng env D4RL (Python 3.9, lưu Drive), tải 4 bộ dữ liệu, đo giây/bước lập kế hoạch ở N = 50/150/500 | ~30 phút lần đầu |
-| 2 | R1_TrainDV_Colab | Train DV (planner + critic + inverse dynamics, 1M bước, resume mỗi 10k); sau đó 4 critic ensemble + 1 critic có nhiễu | 4–8 h / task-seed (Kitchen) |
-| 3 | R2_Pilot_Params_Colab | Episode dev: đường điểm theo N, state bank 500, chọn σ*, λ/scale LiDAR và λ_FK SMC cho baseline; **cổng 15/12** | vài giờ |
-| 4 | R3_StateBank_Colab | Cơ chế đầy đủ (2000 trạng thái): A ≠ B theo N và σ, lead của A dưới nhiễu | ~1 h / task-seed |
-| 5 | R4_FullEval_Colab | Episode test: MCSS theo N (V và V̄σ*), control (M = 1, softmax, ensemble mean/LCB, critic có nhiễu), LiDAR thô vs RS-LiDAR, SMC vs RS-SMC | theo số đo R0 |
-| 6 | R5_Analyze_Colab | Gộp 3 seed: mean ± std, hiệu ghép cặp theo seed | CPU |
-
-**Tham số chốt ở R2 rồi mới chạy R4** (ghi vào pre-registration `experiment_outputs/results/R_rl_planning/R_preregistration.json`). Episode dev id ≥ 900000, test id 0..n−1. **Seed train: 100, 50, 150 (chạy seed 100 trước cho mọi task)**; pilot R2 dùng kitchen-partial seed 100; seed đánh giá cố định 100.
-
 <a id="t20"></a>
-### T20 — Mở rộng SR: SeeSR + CLIPIQA (bài toán mới, chấm bằng ảnh HR gốc)
+### T19 (Quân · RL) và T20 (Hiếu · super-resolution): mở rộng miền mới
 
-Notebook trong `S_super_resolution/`, bản sao ở gốc `RS-LiDAR/`. GPU: **L4**. Lưu `MyDrive/RS-LiDAR/extra_experiments/S_super_resolution/`. Sinh ảnh chạy trong env SeeSR (Python 3.10, lưu Drive); chấm điểm (pyiqa) trong Python mặc định của Colab.
-
-| Thứ tự | Notebook | Việc |
-|---|---|---|
-| 1 | S0_SeeSR_Env_Repro_Colab | Env + trọng số + dữ liệu; **G1** tái lập SeeSR trên RealSR (±3%); kiểm CLIPIQA chạy trong env SeeSR (cho SMC) |
-| 2 | S1_Pilot_Params_Colab | 30 ảnh dev: phản ứng IQA với nhiễu; pool 16 → G2–G5; LiDAR 3 mức scale; ghi `sr_pilot_choice.json` |
-| 3 | S2_BoN_Pool_Colab | Pool 16 mẫu RealSR + DRealSR, mọi quy tắc chọn trên cùng pool (thô, làm mượt, TTA, blur, score-noise, ensemble, MUSIQ) |
-| 4 | S3_LiDAR_Colab | LiDAR thô vs RS-LiDAR: quét 5 scale (RealSR, seed 100) cho đường Pareto; seed 100, 50, 150 ở scale chính (lượt 1 seed 100, lượt 2 seed 50 và 150), kèm SeeSR gốc cùng seed |
-| 5 | S4_SMC_Colab | SMC thô vs RS-SMC, RealSR, seed 100 (chỉ khi S0 đạt kiểm CLIPIQA) |
-| 6 | S5_Score_HeldOut_Colab | Held-out (Q-Align 4-bit, MANIQA, TOPIQ, MUSIQ, NIQE, PSNR-Y, SSIM, LPIPS, DISTS, PSNR so LR), phân tích, nén lưu trữ |
+**Hướng dẫn đầy đủ nằm ở file riêng: [`PHAN_CONG_T19_T20_RL_SR.md`](PHAN_CONG_T19_T20_RL_SR.md)** (mục tiêu, tham số, từng bước, kết quả mong đợi, cổng quyết định). Notebook trong `R_rl_planning/` (Quân) và `S_super_resolution/` (Hiếu), bản sao ở gốc `RS-LiDAR/`. GPU: **L4**. Seed 100, 50, 150 (seed 100 trước).
