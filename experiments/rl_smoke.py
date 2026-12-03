@@ -26,10 +26,10 @@ def main(argv=None):
     import numpy as np
     import torch
 
-    from rl.dv_host import add_cleandiffuser_path, build_critic, build_planner, make_datasets, normalized_bounds, \
-        sample_plans, task_config
+    from rl.dv_host import add_cleandiffuser_path, build_critic, build_planner, import_d4rl, make_datasets, \
+        normalized_bounds, sample_plans, task_config
     add_cleandiffuser_path(args.cleandiffuser_root)
-    import d4rl  # noqa: F401
+    import_d4rl()
     import gym
     dev = args.device if torch.cuda.is_available() else "cpu"
     out = {"device": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"}

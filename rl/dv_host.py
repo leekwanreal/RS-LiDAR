@@ -65,9 +65,23 @@ def run_dir(base: str, env_name: str, stride: int, seed: int) -> str:
 
 
 # --------------------------------------------------------------------------- datasets (need gym + d4rl)
+def import_d4rl():
+    """Import d4rl and make sure the maze2d environments are registered.
+
+    d4rl/__init__.py imports locomotion, hand_manipulation_suite, pointmaze, ... in one try block. Without `mjrl`
+    (not installed in our env) hand_manipulation_suite fails first, so pointmaze (maze2d-*) is never registered,
+    and with D4RL_SUPPRESS_IMPORT_ERROR=1 nothing is printed. Import pointmaze explicitly."""
+    import d4rl  # noqa: F401
+    try:
+        import d4rl.pointmaze  # noqa: F401  (registers maze2d-*)
+    except ImportError as e:
+        print(f"[import_d4rl] d4rl.pointmaze not importable ({e}); maze2d tasks unavailable", file=sys.stderr)
+    return d4rl
+
+
 def make_datasets(cfg: dict):
     """planner and policy datasets exactly as in the DV pipelines (returns (planner_ds, policy_ds))."""
-    import d4rl  # noqa: F401  (registers the environments)
+    import_d4rl()  # registers the environments
     import gym
     env = gym.make(cfg["env_name"])
     data = env.get_dataset()

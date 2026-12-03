@@ -157,7 +157,8 @@ def run_block(host: DVHost, arm: Arm, episode_ids: List[int], base_seed: int,
 
     record_every > 0: each record also holds the normalized observations visited every `record_every` steps
     ("states", used to build the state bank)."""
-    import d4rl  # noqa: F401
+    from rl.dv_host import import_d4rl
+    import_d4rl()
     import gym
     cfg = host.cfg
     T = max_steps or cfg["max_path_length"]

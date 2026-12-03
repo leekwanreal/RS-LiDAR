@@ -89,3 +89,20 @@ def test_smc_groups_and_resample_count():
     x, info = sample_plans(p, prior, 6, "ddpm", generator=torch.Generator().manual_seed(0), smc=hook)
     assert info["n_resamples"] == 3 and calls == [2, 4, 6]
     assert torch.equal(x[:4, 0], prior[:4, 0]) and torch.equal(x[4:, 0], prior[4:, 0])  # no cross-group mixing
+
+
+def test_import_d4rl_registers_pointmaze(tmp_path, monkeypatch):
+    """d4rl's own __init__ may skip pointmaze (hand_manipulation_suite needs mjrl); import_d4rl imports it anyway."""
+    import sys
+    from rl.dv_host import import_d4rl
+    pkg = tmp_path / "d4rl"
+    (pkg / "pointmaze").mkdir(parents=True)
+    (pkg / "__init__.py").write_text("")
+    (pkg / "pointmaze" / "__init__.py").write_text("REGISTERED = True\n")
+    for name in [m for m in sys.modules if m == "d4rl" or m.startswith("d4rl.")]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    import_d4rl()
+    assert sys.modules["d4rl.pointmaze"].REGISTERED
+    sys.modules.pop("d4rl.pointmaze", None)
+    sys.modules.pop("d4rl", None)
