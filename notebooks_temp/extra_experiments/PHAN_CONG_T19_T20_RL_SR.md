@@ -6,7 +6,7 @@
 
 **Ý tưởng chung.** Bài chỉ ra: khi chọn hoặc lái mẫu theo một reward **học được**, phương pháp hay chọn trúng mẫu có **điểm ảo** (cao đúng tại chỗ đó, xê dịch một chút là tụt). R̄σ = trung bình reward trên M = 4 bản nhiễu sửa được lỗi này. T19 và T20 kiểm tra điều đó ở miền khác, và **chấm bằng ground truth**, không chấm bằng reward đã dùng để chọn:
 
-| | T19 · RL (chính) · **Quân** | T20 · Super-resolution (phụ) · **Hiếu** |
+| | T19 · RL · **Quân** | T20 · Super-resolution · **Hiếu** |
 |---|---|---|
 | Mô hình | Diffusion Veteran (DV): sinh **kế hoạch** (chuỗi trạng thái tương lai của robot) | SeeSR: phóng ảnh 128 → 512 |
 | Reward dùng để chọn/lái | critic V của DV | CLIPIQA |
@@ -29,7 +29,7 @@
 | Quân (T19) | L4 | ~100–150 h: train 9 lần (3 task × 3 seed) + critic phụ + đánh giá | ~200–300 | ~10–15 GB |
 | Hiếu (T20) | L4 | ~25–45 h | ~50–90 | ~25–30 GB (trọng số SeeSR/RAM ~12 GB + ảnh) |
 
-T19 là phần nặng và là trọng tâm. Nếu tài khoản mở được 2 phiên cùng lúc thì Quân chạy song song: một phiên train (R1) task tiếp theo trong khi phiên kia chạy pilot/đánh giá.
+T19 tốn nhiều giờ GPU hơn. Nếu tài khoản mở được 2 phiên cùng lúc thì Quân chạy song song: một phiên train (R1) task tiếp theo trong khi phiên kia chạy pilot/đánh giá.
 
 ---
 
