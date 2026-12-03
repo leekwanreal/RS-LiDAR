@@ -56,7 +56,7 @@ T19 tốn nhiều giờ GPU hơn. Nếu tài khoản mở được 2 phiên cùn
 |---|---|
 | DV | cấu hình gốc; planner DDIM 20 bước; train 1M bước, critic lấy checkpoint 200k |
 | N (số kế hoạch ứng viên) | mặc định DV 150 (Kitchen) / 50 (AntMaze); lưới {5, 10, 50, 150, 500} (Kitchen), {5, 50, 500} (AntMaze) |
-| R̄σ | M = 4; σ theo đơn vị std của trạng thái chuẩn hoá; pilot σ ∈ {0.05, 0.1, 0.2, 0.3, 0.5} |
+| R̄σ | M = 4; σ theo đơn vị std của trạng thái chuẩn hoá; pilot σ ∈ {0.05, 0.1, 0.2, 0.3, 0.5} cho **hai loại nhiễu**: độc lập từng ô (như bài) và trơn theo thời gian (ℓ = 3 bước kế hoạch, kế hoạch nhiễu không bị giật). Pilot tự chọn loại tốt hơn trên dev (hoà thì giữ độc lập); R3, R4 tự đọc lựa chọn này |
 | LiDAR | K = 150 kế hoạch lookahead (DDIM 5 bước); pilot λ ∈ {10, 100, 1000} × scale ∈ {0.1, 0.3, 1}; lái khi t > 0.2 |
 | SMC | 8 particle, resample bước 4, 8, 12, 16 + cuối; pilot λ_FK ∈ {1, 10, 100} |
 | Episode | dev (chọn tham số): id 900000–900019, 20 episode mỗi ô; test: id 0–99 (Kitchen), 0–49 (AntMaze) |
@@ -72,7 +72,7 @@ Mọi notebook: upload lên Colab, **L4**, **Run all**. Bị ngắt thì Run all
 |---|---|---|---|---|
 | **Q1** | `R0_EnvSetup_Smoke_Colab` | — | Dựng môi trường D4RL, chạy thử 4 task, đo thời gian lập kế hoạch ở N = 50/150/500 | ~30 phút lần đầu |
 | **Q2** | `R1_TrainDV_Colab` | (mặc định) `TASK = "kitchen-partial-v0"`, `SEED = 100` | Train DV: planner + critic V + inverse dynamics | 4–8 h |
-| **Q3** | `R2_Pilot_Params_Colab` | — | Pilot trên episode dev: điểm theo N, state bank, chọn σ\*, λ/scale LiDAR, λ_FK SMC. **Cổng 15/12** | vài giờ |
+| **Q3** | `R2_Pilot_Params_Colab` | — | Pilot trên episode dev: điểm theo N, state bank, chọn σ\* và loại nhiễu (độc lập / trơn), λ/scale LiDAR, λ_FK SMC. **Cổng 15/12** | vài giờ (thêm 5 cấu hình nhiễu trơn ở N = 500) |
 | ⏸ | — | — | **Gửi `BAO_CAO_RL.md` + `pilot_choice_*.json`, chờ tác giả khoá pre-registration** | — |
 | **Q4** | `R1_TrainDV_Colab` | `TRAIN_MAIN = False`, `TRAIN_EXTRA_CRITICS = True`, `NOISE_AUG_SIGMA = σ*` (lấy trong báo cáo) | Train 5 critic phụ (4 ensemble + 1 có nhiễu) cho các đối chứng | ~5 × 30–60 phút |
 | **Q5** | `R3_StateBank_Colab` rồi `R4_FullEval_Colab` | `TASK`, `SEED = 100` | R3: cơ chế trên 2000 trạng thái. R4: mọi phương pháp trên episode test | R3 ~1 h; R4 theo số đo ở Q1 |

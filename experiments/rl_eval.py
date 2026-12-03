@@ -24,6 +24,9 @@ def build_parser():
     p.add_argument("--N", type=int, default=None, help="candidates (mcss/softmax) or particles (smc); default: DV's N")
     p.add_argument("--sigma", type=float, default=0.0, help="smoothing radius (std units); sigma_init for RS-SMC")
     p.add_argument("--M", type=int, default=4)
+    p.add_argument("--corr_len", type=float, default=0.0,
+                   help="smoothing noise correlated along the plan's time axis (std of the kernel, in plan steps); "
+                        "0 = i.i.d. noise")
     p.add_argument("--lam", type=float, default=100.0)
     p.add_argument("--scale", type=float, default=0.3)
     p.add_argument("--t_end", type=float, default=0.2)
@@ -68,6 +71,7 @@ def main(argv=None):
         critic_paths = [args.noise_critic]
     host = DVHost(cfg, args.run_dir, dev, critic_paths=critic_paths)
     arm = Arm(host=args.host, score=args.score, N=args.N or cfg["n_default"], sigma=args.sigma, M=args.M,
+              corr_len=args.corr_len,
               lam=args.lam, scale=args.scale, t_end=args.t_end, K=args.K, lookahead_steps=args.lookahead_steps,
               kappa=args.kappa, lam_fk=args.lam_fk,
               resample_steps=[int(s) for s in args.resample_steps.split(",") if s], critic_idx=critic_idx)

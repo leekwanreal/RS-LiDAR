@@ -103,3 +103,41 @@ def test_lidar_delta_eps_zero_when_rewards_equal_and_mask_respected():
     mask[0] = 0
     d = lidar_delta_eps(x, c, torch.randn(3, 4), 100.0, 0.7, 0.7, mask=mask)
     assert torch.all(d[:, 0] == 0)
+
+
+# ------------------------------------------------------------------ time-smooth smoothing noise (RL plans)
+def test_smooth_time_noise_unit_variance_and_correlation():
+    import math
+    import torch
+    from rs_box_smoothing import smooth_time_noise
+    g = torch.Generator().manual_seed(0)
+    u = smooth_time_noise((4000, 32, 3), 3.0, g)
+    assert u.shape == (4000, 32, 3)
+    assert abs(float(u.std()) - 1.0) < 0.02 and abs(float(u.mean())) < 0.02
+    lag1 = float((u[:, 1:] * u[:, :-1]).mean())
+    assert abs(lag1 - math.exp(-1 / 36)) < 0.03            # exp(-d^2 / (4 l^2)) at d = 1, l = 3
+    cross = float((u[..., 0] * u[..., 1]).mean())
+    assert abs(cross) < 0.03                                # channels independent
+    u2 = smooth_time_noise((4000, 32, 3), 3.0, torch.Generator().manual_seed(0))
+    assert torch.equal(u, u2)
+
+
+def test_corr_len_zero_is_the_iid_default_and_mask_holds():
+    import torch
+    from rs_box_smoothing import box_smoothed_scores
+    x = torch.randn(6, 8, 4).clamp(-1.5, 1.5)
+    mask = torch.ones(8, 4)
+    mask[0] = 0
+    f = lambda y: y.sum(dim=(1, 2))
+    a, _ = box_smoothed_scores(x, f, 0.3, 4, -2.0, 2.0, mask, torch.Generator().manual_seed(1))
+    b, _ = box_smoothed_scores(x, f, 0.3, 4, -2.0, 2.0, mask, torch.Generator().manual_seed(1), corr_len=0.0)
+    assert torch.equal(a, b)
+    seen = []
+    box_smoothed_scores(x, lambda y: (seen.append(y.clone()), y.sum(dim=(1, 2)))[1], 0.3, 2, -2.0, 2.0, mask,
+                        torch.Generator().manual_seed(1), corr_len=3.0)
+    for y in seen:
+        assert torch.equal(y[:, 0], x[:, 0])                # observed first state never perturbed
+        assert not torch.equal(y[:, 1:], x[:, 1:])
+        assert float(y.max()) <= 2.0 and float(y.min()) >= -2.0
+        d = (y - x)[:, 1:]
+        assert float((d[:, 1:] - d[:, :-1]).abs().mean()) < float(d.abs().mean())   # smooth along time

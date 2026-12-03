@@ -63,10 +63,11 @@ def arm_label(tag):
     host, score, rest = parts[0], parts[1], parts[2:]
     if score == "ens":
         score, rest = "ens_mean", parts[3:]
-    names = {"N": "N", "s": "σ", "M": "M", "k": "κ", "lam": "λ", "K": "K", "sc": "scale", "te": "t_end", "lfk": "λ_FK"}
+    names = {"N": "N", "s": "σ", "M": "M", "k": "κ", "lam": "λ", "K": "K", "sc": "scale", "te": "t_end", "lfk": "λ_FK",
+             "c": "nhiễu trơn ℓ"}
     kv = []
     for tok in rest:
-        for key in ("lfk", "lam", "sc", "te", "N", "K", "M", "s", "k"):
+        for key in ("lfk", "lam", "sc", "te", "N", "K", "M", "s", "k", "c"):
             if tok.startswith(key) and tok[len(key):].replace(".", "", 1).replace("-", "", 1).isdigit():
                 kv.append(f"{names[key]}={tok[len(key):]}")
                 break
@@ -126,13 +127,22 @@ def rl_report(root):
         c = _load(pf) or {}
         curve = {int(k): v for k, v in c.get("curve_raw_by_N", {}).items()}
         rs = {float(k): v for k, v in c.get("rs_by_sigma", {}).items()}
+        rs_sm = {float(k): v for k, v in c.get("rs_smooth_by_sigma", {}).items()}
+        cl_star = float(c.get("corr_len_star") or 0.0)
         L += [f"### {c.get('task')} · stride {c.get('stride')} · seed train {c.get('seed')}", "",
               "**Đường điểm theo N (chọn argmax critic thô).** Mong đợi: điểm giảm khi N lớn (critic bị lừa bởi "
               "kế hoạch có điểm ảo).", ""]
         L += _table(["N"] + [str(n) for n in sorted(curve)], [["điểm dev"] + [_f(curve[n]) for n in sorted(curve)]])
-        L += ["", "**Chọn σ\\* (argmax V̄σ ở N = 500).** σ tính theo đơn vị std của trạng thái đã chuẩn hoá.", ""]
-        L += _table(["σ"] + [_f(s, 2) for s in sorted(rs)], [["điểm dev"] + [_f(rs[s]) for s in sorted(rs)]])
-        L += ["", f"→ σ\\* = **{c.get('sigma_star')}**", ""]
+        L += ["", "**Chọn σ\\* và loại nhiễu (argmax V̄σ ở N = 500).** σ tính theo đơn vị std của trạng thái đã "
+              "chuẩn hoá. *Độc lập*: nhiễu riêng cho từng ô của kế hoạch (như bài). *Trơn*: nhiễu biến thiên chậm theo "
+              "thời gian (ℓ bước kế hoạch), kế hoạch nhiễu không bị giật. Cùng độ lớn σ cho mỗi ô.", ""]
+        sig = sorted(set(rs) | set(rs_sm))
+        rows = [["nhiễu độc lập"] + [_f(rs.get(s)) for s in sig]]
+        if rs_sm:
+            rows.append([f"nhiễu trơn (ℓ = {_f(c.get('smooth_corr_len'), 0)})"] + [_f(rs_sm.get(s)) for s in sig])
+        L += _table(["σ"] + [_f(s, 2) for s in sig], rows)
+        L += ["", f"→ σ\\* = **{c.get('sigma_star')}**, loại nhiễu: **"
+              + (f"trơn (ℓ = {cl_star:g})" if cl_star > 0 else "độc lập") + "**", ""]
         lg = c.get("lidar_grid", {})
         if lg:
             grid = {}
@@ -157,7 +167,9 @@ def rl_report(root):
         pk = [k for k in _num_keys(pct) if pct[k] is not None]
         g2 = None if not pk else (bank.get("flip_rate", 0) > 0 and pct[pk[0]] > pct[pk[-1]])
         sstar = c.get("sigma_star")
-        rec = (rs.get(float(sstar)) - curve[500]) if (sstar is not None and 500 in curve and float(sstar) in rs) else None
+        rs_ch = rs_sm if cl_star > 0 else rs
+        rec = (rs_ch.get(float(sstar)) - curve[500]) if (sstar is not None and 500 in curve and float(sstar) in rs_ch) \
+            else None
         g3 = None if (rec is None or drop is None or drop <= 0) else (rec >= 0.5 * drop)
         L += ["**Cổng 15/12**", ""]
         L += _table(["cổng", "điều kiện", "số đo", "kết quả"], [

@@ -34,6 +34,8 @@ def build_parser():
     p.add_argument("--profile_sigmas", default="0,0.05,0.1,0.2,0.3,0.5")
     p.add_argument("--n_profile", type=int, default=16)
     p.add_argument("--M", type=int, default=4)
+    p.add_argument("--corr_len", type=float, default=0.0,
+                   help="smoothing / profile noise correlated along the plan's time axis (0 = i.i.d.)")
     p.add_argument("--extra_critics", default="")
     p.add_argument("--base_seed", type=int, default=100)
     p.add_argument("--device", default="cuda")
@@ -41,11 +43,15 @@ def build_parser():
     return p
 
 
-def lead_profile(score_fn, a, b, sigmas, n, gen, lo, hi, mask):
+def lead_profile(score_fn, a, b, sigmas, n, gen, lo, hi, mask, corr_len=0.0):
     """Mean over n shared perturbations u of score(Pi(a + s u)) - score(Pi(b + s u)), for each s (a, b: [H, D])."""
     import torch
     out = {}
-    u = torch.randn((n,) + tuple(a.shape), generator=gen, device=a.device) * mask
+    if corr_len > 0:
+        from rs_box_smoothing import smooth_time_noise
+        u = smooth_time_noise((n,) + tuple(a.shape), corr_len, gen, a.device, a.dtype) * mask
+    else:
+        u = torch.randn((n,) + tuple(a.shape), generator=gen, device=a.device) * mask
     for s in sigmas:
         xa = torch.where(mask.bool(), torch.minimum(torch.maximum(a + s * u, lo), hi), a.expand_as(u))
         xb = torch.where(mask.bool(), torch.minimum(torch.maximum(b + s * u, lo), hi), b.expand_as(u))
@@ -106,7 +112,7 @@ def main(argv=None):
             for s in sigmas:
                 g = torch.Generator(device=dev).manual_seed(seed_of(args.base_seed, 78, i))
                 m, _ = box_smoothed_scores(cands, lambda y: host.critic_score(y, 0), s, args.M, host.lo, host.hi,
-                                           host.smooth_mask, g)
+                                           host.smooth_mask, g, corr_len=args.corr_len)
                 rec[f"rs_{s:g}"] = m.cpu().numpy()
             for j in range(1, len(host.critics)):
                 rec[f"critic{j}"] = host.critic_score(cands, j).cpu().numpy()
@@ -114,7 +120,7 @@ def main(argv=None):
             b = int(np.argmax(rec[f"rs_{args.sigma_ref:g}"]))
             g = torch.Generator(device=dev).manual_seed(seed_of(args.base_seed, 79, i))
             prof = lead_profile(lambda y: host.critic_score(y, 0), cands[a], cands[b], prof_s, args.n_profile, g,
-                                host.lo, host.hi, host.smooth_mask)
+                                host.lo, host.hi, host.smooth_mask, args.corr_len)
             for s, v in prof.items():
                 rec[f"lead_{s:g}"] = v
             rec["A"], rec["B"] = np.int64(a), np.int64(b)
@@ -135,7 +141,8 @@ def summarize(args):
     prof_s = [float(s) for s in args.profile_sigmas.split(",") if s]
     sigmas = [float(s) for s in args.sigmas.split(",") if s]
     flip = [r for r in recs if int(r["A"]) != int(r["B"])]
-    out = {"n_states": len(recs), "sigma_ref": args.sigma_ref, "flip_rate": len(flip) / len(recs),
+    out = {"n_states": len(recs), "sigma_ref": args.sigma_ref, "corr_len": args.corr_len,
+           "flip_rate": len(flip) / len(recs),
            "lead_profile_flipped": {f"{s:g}": float(np.mean([r[f'lead_{s:g}'].mean() for r in flip])) if flip else None
                                     for s in prof_s},
            "A_ahead_pct_flipped": {f"{s:g}": float(100 * np.mean([r[f'lead_{s:g}'].mean() > 0 for r in flip]))

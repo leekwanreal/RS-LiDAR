@@ -17,6 +17,7 @@ def test_arm_label():
     lab = ext_report.arm_label("lidar_raw_N1_K150_lam100_sc0.3_te0.2")
     assert "K=150" in lab and "scale=0.3" in lab and "N=" not in lab
     assert "λ_FK=10" in ext_report.arm_label("smc_rs_N8_s0.2_M4_lfk10")
+    assert "nhiễu trơn ℓ=3" in ext_report.arm_label("mcss_rs_N500_s0.2_M4_c3")
 
 
 def test_rl_report(tmp_path):
@@ -33,7 +34,8 @@ def test_rl_report(tmp_path):
             "kendall_raw_vs_rs": {"0.2": 0.7}, "top1_differs_by_N": {"0.2": {"5": 0.1, "500": 0.5}}}
     _w(f"{root}/pilot_choice_kitchen-partial-v0_stride4.json", dict(
         task="kitchen-partial-v0", seed=0, stride=4, curve_raw_by_N={"5": 60, "50": 70, "150": 65, "500": 50},
-        rs_by_sigma={"0.1": 55, "0.2": 64}, sigma_star=0.2, lidar_grid={"(10, 0.1)": 50, "(100, 0.3)": 60},
+        rs_by_sigma={"0.1": 55, "0.2": 64}, rs_smooth_by_sigma={"0.1": 50, "0.2": 61}, smooth_corr_len=3.0,
+        corr_len_star=0.0, sigma_star=0.2, lidar_grid={"(10, 0.1)": 50, "(100, 0.3)": 60},
         lam_lidar=100, scale_lidar=0.3, smc_grid={"1": 40, "10": 55}, lam_fk=10, bank=bank))
     _w(f"{root}/pilot/kitchen-partial-v0/stride4/seed100/bank/bank_summary.json", bank)
     _w(f"{root}/eval/kitchen-partial-v0/seed100/mcss_raw_N500.summary.json", dict(
@@ -47,6 +49,7 @@ def test_rl_report(tmp_path):
     assert "1000k" in md and "s1" in md
     assert "+20.0" in md                                  # gate 1: 70 - 50
     assert md.count("**ĐẠT**") == 3                       # gates 1, 2, 3 (64 - 50 >= 10)
+    assert "nhiễu trơn (ℓ = 3)" in md and "loại nhiễu: **độc lập**" in md
     assert "51.0 ± 1.4" in md and "2/2" in md
 
 

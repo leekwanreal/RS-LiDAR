@@ -29,6 +29,7 @@ class Arm:
     score: str = "raw"            # raw | rs | ens_mean | lcb | noisecritic
     N: int = 150                  # candidates (mcss/softmax) or particles (smc)
     sigma: float = 0.0            # smoothing radius in normalized-state std units (rs); sigma_init for rs-smc
+    corr_len: float = 0.0         # 0: i.i.d. smoothing noise; > 0: noise smooth along the plan's time axis
     M: int = 4
     lam: float = 100.0            # softmax / LiDAR temperature
     scale: float = 0.3            # LiDAR guidance scale
@@ -44,6 +45,8 @@ class Arm:
         base = f"{self.host}_{self.score}_N{self.N}"
         if self.score == "rs":
             base += f"_s{self.sigma:g}_M{self.M}"
+            if self.corr_len > 0:
+                base += f"_c{self.corr_len:g}"
         if self.score == "lcb":
             base += f"_k{self.kappa:g}"
         if self.host == "softmax":
@@ -79,7 +82,8 @@ def make_scorer(host: DVHost, arm: Arm, step_seed: int) -> Callable[[torch.Tenso
         if arm.score == "rs":
             gen = torch.Generator(device=x.device).manual_seed(seed_of(step_seed, 11))
             mean, _ = box_smoothed_scores(x, lambda y: raw(y, arm.critic_idx[0]), sigma, arm.M,
-                                          lo=host.lo, hi=host.hi, mask=host.smooth_mask, generator=gen)
+                                          lo=host.lo, hi=host.hi, mask=host.smooth_mask, generator=gen,
+                                          corr_len=arm.corr_len)
             return mean
         raise ValueError(arm.score)
     return fn

@@ -11,14 +11,38 @@ normalized units, or [-1, 1] for images). Unlike `lookahead_sampling.mc_rewards_
 never shifts the global random stream of the sampler (common random numbers across experimental arms),
 and sigma = 0 returns `score_fn(x)` unchanged (no clamping).
 """
+import math
 from typing import Callable, Optional, Tuple
 
 import torch
 
 
+def smooth_time_noise(shape, corr_len: float, generator: Optional[torch.Generator] = None, device=None,
+                      dtype=torch.float32) -> torch.Tensor:
+    """Gaussian noise of unit marginal variance that varies smoothly along the time axis (dim -2).
+
+    shape: (..., H, D). i.i.d. N(0, 1) noise on an extended time axis of length H + 2r is convolved along time with
+    a Gaussian kernel of standard deviation `corr_len` (in time steps, r = ceil(3 corr_len)) normalised to unit L2
+    norm, so every entry is exactly N(0, 1) and entries d steps apart have correlation exp(-d^2 / (4 corr_len^2)).
+    Channels (dim -1) stay independent. Used to perturb plans (sequences of states) without making them jagged.
+    """
+    *lead, H, D = shape
+    r = max(1, int(math.ceil(3 * corr_len)))
+    t = torch.arange(-r, r + 1, device=device, dtype=torch.float64)
+    g = torch.exp(-0.5 * (t / corr_len) ** 2)
+    g = (g / g.norm()).to(dtype)
+    n = int(math.prod(lead)) if lead else 1
+    z = torch.randn((n * D, 1, H + 2 * r), generator=generator, device=device, dtype=dtype)
+    u = torch.nn.functional.conv1d(z, g.view(1, 1, -1))                     # [n * D, 1, H]
+    return u.view(n, D, H).transpose(1, 2).reshape(*lead, H, D)
+
+
 def _perturb(x: torch.Tensor, sigma: float, mask: Optional[torch.Tensor], lo, hi,
-             generator: Optional[torch.Generator]) -> torch.Tensor:
-    u = torch.randn(x.shape, generator=generator, device=x.device, dtype=x.dtype)
+             generator: Optional[torch.Generator], corr_len: float = 0.0) -> torch.Tensor:
+    if corr_len > 0:
+        u = smooth_time_noise(x.shape, corr_len, generator, x.device, x.dtype)
+    else:
+        u = torch.randn(x.shape, generator=generator, device=x.device, dtype=x.dtype)
     if mask is not None:
         u = u * mask.to(device=x.device, dtype=x.dtype)
     y = x + sigma * u
@@ -46,19 +70,22 @@ def box_smoothed_scores(
     hi=None,
     mask: Optional[torch.Tensor] = None,
     generator: Optional[torch.Generator] = None,
+    corr_len: float = 0.0,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """Monte Carlo smoothed scores of a batch.
 
     x: [N, ...] samples; score_fn maps [N, ...] -> [N] (or [N, 1]); mask/lo/hi broadcast to x.shape[1:]
     (or to x). Returns (mean over the M perturbations [N], per-perturbation scores [M, N]).
     sigma <= 0 or M <= 0: returns score_fn(x) as the mean and as a single row.
+    corr_len > 0: the noise is smooth along dim -2 (time axis of a plan [N, H, D], see smooth_time_noise) instead
+    of i.i.d.; same marginal standard deviation sigma per entry. corr_len = 0 (default) is the i.i.d. case.
     """
     if sigma <= 0 or M <= 0:
         s = score_fn(x).reshape(x.shape[0]).float()
         return s, s.unsqueeze(0)
     rows = []
     for _ in range(M):
-        rows.append(score_fn(_perturb(x, sigma, mask, lo, hi, generator)).reshape(x.shape[0]).float())
+        rows.append(score_fn(_perturb(x, sigma, mask, lo, hi, generator, corr_len)).reshape(x.shape[0]).float())
     allm = torch.stack(rows, 0)
     return allm.mean(0), allm
 

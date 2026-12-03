@@ -84,6 +84,15 @@ def test_rs_sigma_zero_equals_raw_and_crn(tmp_path, fake_gym):
     assert [r["mean_selected_value"] for r in raw] == [r["mean_selected_value"] for r in rs0]
 
 
+def test_smooth_noise_arm_tag_and_run(tmp_path, fake_gym):
+    from rl.d4rl_eval import Arm, run_arm
+    assert Arm(score="rs", N=4, sigma=0.2).tag() == "mcss_rs_N4_s0.2_M4"            # i.i.d. tag unchanged
+    arm = Arm(score="rs", N=4, sigma=0.2, corr_len=3.0)
+    assert arm.tag() == "mcss_rs_N4_s0.2_M4_c3"
+    recs = run_arm(FakeHost(), arm, str(tmp_path / "c.jsonl"), list(range(4)), 4, 3)
+    assert len(recs) == 4 and all(r["arm_config"]["corr_len"] == 3.0 for r in recs)
+
+
 def test_reward_masked_after_done(tmp_path, fake_gym):
     from rl.d4rl_eval import Arm, run_block
     recs = run_block(FakeHost(), Arm(N=2), [0, 1], 0)

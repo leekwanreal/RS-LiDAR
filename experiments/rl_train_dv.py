@@ -36,6 +36,8 @@ def build_parser():
     p.add_argument("--critic_seed", type=int, default=1)
     p.add_argument("--critic_steps", type=int, default=200_000)
     p.add_argument("--noise_aug_sigma", type=float, default=0.0)
+    p.add_argument("--noise_aug_corr_len", type=float, default=0.0,
+                   help="noise augmentation correlated along the plan's time axis (0 = i.i.d.), as chosen in the pilot")
     p.add_argument("--cleandiffuser_root", default=None)
     return p
 
@@ -104,7 +106,8 @@ def main(argv=None):
     critic_sched = CosineAnnealingLR(critic_optim, total)
 
     if args.critic_only:
-        tag = f"critic_s{args.critic_seed}" + (f"_noise{args.noise_aug_sigma:g}" if args.noise_aug_sigma > 0 else "")
+        tag = f"critic_s{args.critic_seed}" + (f"_noise{args.noise_aug_sigma:g}" if args.noise_aug_sigma > 0 else "") \
+            + (f"_c{args.noise_aug_corr_len:g}" if args.noise_aug_sigma > 0 and args.noise_aug_corr_len > 0 else "")
         resume_path = os.path.join(out, f"resume_{tag}.pt")
         b = normalized_bounds(planner_ds, planner_ds.get_normalizer())
         H = cfg["horizon"]
@@ -126,7 +129,12 @@ def main(argv=None):
             x = batch["obs"]["state"].to(dev)
             y = batch["val"].to(dev)
             if args.noise_aug_sigma > 0:
-                xn = x + args.noise_aug_sigma * torch.randn_like(x) * mask
+                if args.noise_aug_corr_len > 0:
+                    from rs_box_smoothing import smooth_time_noise
+                    u = smooth_time_noise(x.shape, args.noise_aug_corr_len, None, x.device, x.dtype)
+                else:
+                    u = torch.randn_like(x)
+                xn = x + args.noise_aug_sigma * u * mask
                 x = torch.where(mask.bool().expand_as(x), torch.minimum(torch.maximum(xn, lo), hi), x)
             loss = F.mse_loss(critic(x), y)
             critic_optim.zero_grad(); loss.backward(); critic_optim.step(); critic_sched.step()
