@@ -81,10 +81,13 @@ class FKD:
         smc_terminal_resample: bool = True,
         fk_stable_weights: bool = False,
         scheduler: Optional[Any] = None,
+        lmbda_schedule: str = "constant",
         **kwargs,
     ) -> None:
         if kwargs.get("FK_lmbda") is not None:
             lmbda = kwargs["FK_lmbda"]
+        if kwargs.get("FK_lmbda_schedule") is not None:
+            lmbda_schedule = kwargs["FK_lmbda_schedule"]
         if kwargs.get("FK_resample_t_start") is not None:
             resampling_t_start = kwargs["FK_resample_t_start"]
         if kwargs.get("FK_resample_t_end") is not None:
@@ -127,10 +130,26 @@ class FKD:
         self.fk_stable_weights = bool(fk_stable_weights)
         if self.fk_stable_weights and self.potential_type != PotentialType.DIFF:
             raise ValueError("fk_stable_weights is implemented for the 'diff' potential only")
+        # Temperature schedule lambda(t) of the DIFF potential. "constant" (default): lambda(t) = lmbda, the
+        # original code path. "linear": lambda(t) = lmbda * (t + 1) / time_steps, rising to lmbda at the last step;
+        # the potential becomes exp(lambda_l r_l - lambda_{l-1} r_{l-1}) so that the product over resampling steps
+        # still telescopes to exp(lmbda * r(x0)) (same final target as the constant schedule).
+        if lmbda_schedule not in ("constant", "linear"):
+            raise ValueError(f"lmbda_schedule must be 'constant' or 'linear', got {lmbda_schedule!r}")
+        if lmbda_schedule != "constant" and self.potential_type != PotentialType.DIFF:
+            raise ValueError("a lambda schedule is implemented for the 'diff' potential only")
+        self.lmbda_schedule = lmbda_schedule
+        self.prev_lmbda = 0.0
 
         self.device = device
         self.population_rs = torch.ones(self.num_particles, device=self.device) * reward_min_value
         self.product_of_potentials = torch.ones(self.num_particles).to(self.device)
+
+    def get_effective_lmbda(self, sampling_idx: int) -> float:
+        """Temperature lambda(t) of the DIFF potential at sampling step `sampling_idx` (see `lmbda_schedule`)."""
+        if self.lmbda_schedule == "constant":
+            return float(self.lmbda)
+        return float(self.lmbda * min(1.0, (sampling_idx + 1) / self.time_steps))
 
     def get_effective_smc_sigma(self, sampling_idx: int) -> float:
         """Smoothing radius sigma(t) used by RS-SMC at sampling step `sampling_idx`.
@@ -298,6 +317,12 @@ class FKD:
         elif self.potential_type == PotentialType.ADD:
             rs_candidates = rs_candidates + self.population_rs
             w = torch.exp(self.lmbda * rs_candidates)
+        elif self.potential_type == PotentialType.DIFF and self.lmbda_schedule != "constant":
+            # tempered DIFF potential exp(lambda_l r_l - lambda_{l-1} r_{l-1}) (telescoping)
+            lam_t = self.get_effective_lmbda(sampling_idx)
+            log_w = torch.nan_to_num(lam_t * rs_candidates - self.prev_lmbda * self.population_rs, nan=float("-inf"))
+            w = torch.exp(log_w - log_w.max()) if self.fk_stable_weights else torch.exp(log_w)
+            self.prev_lmbda = lam_t
         elif self.potential_type == PotentialType.DIFF:
             diffs = rs_candidates - self.population_rs
             if self.fk_stable_weights:

@@ -76,6 +76,80 @@ def arm_label(tag):
     return f"{HOST_VI.get(host, host)} · {SCORE_VI.get(score, score)} · {', '.join(kv)}"
 
 
+def _mean(vals):
+    v = [x for x in vals if isinstance(x, (int, float)) and x == x]
+    return sum(v) / len(v) if v else None
+
+
+def _avg_by_tag(task_dir):
+    """arm tag -> mean over the training seeds of eval/<task>/seed*/<tag>.summary.json (score, V chọn, lệch)."""
+    acc = {}
+    for sd in sorted(d for d in glob.glob(os.path.join(task_dir, "seed*")) if os.path.isdir(d)):
+        for f in glob.glob(os.path.join(sd, "*.summary.json")):
+            s = _load(f) or {}
+            if s.get("arm"):
+                acc.setdefault(s["arm"], []).append(s)
+    return {t: dict(score=_mean([s.get("mean_score") for s in v]), value=_mean([s.get("mean_selected_value") for s in v]),
+                    dev=_mean([s.get("mean_exec_dev") for s in v]), n=len(v)) for t, v in acc.items()}
+
+
+def _first(tags, prefix, exclude=()):
+    c = sorted(t for t in tags if t.startswith(prefix) and not any(e in t for e in exclude))
+    return c[0] if c else None
+
+
+def rl_compare(task_dir):
+    """Side-by-side tables for one task: argmax V vs argmax V̄σ by N, LiDAR / SMC pairs, controls at N = 500."""
+    import re
+    A = _avg_by_tag(task_dir)
+    if not A:
+        return []
+    n_seeds = max(v["n"] for v in A.values())
+    raw = {int(m.group(1)): t for t in A for m in [re.fullmatch(r"mcss_raw_N(\d+)", t)] if m}
+    rs, sig = {}, ""
+    for t in sorted(A):
+        m = re.fullmatch(r"mcss_rs_N(\d+)_s([\d.]+)_M4(_c([\d.]+))?", t)
+        if m and int(m.group(1)) not in rs:
+            rs[int(m.group(1))] = t
+            sig = f"σ = {m.group(2)}, M = 4" + (f", nhiễu trơn ℓ = {m.group(4)}" if m.group(4) else "")
+    L = [f"**So sánh trực tiếp V và V̄σ** (trung bình {n_seeds} seed train có sẵn; điểm D4RL × 100, cao là tốt).", ""]
+    ns = sorted(set(raw) | set(rs))
+    if ns:
+        g = lambda d, n, k: A[d[n]][k] if n in d else None
+        rows = [["argmax V (DV gốc)"] + [_f(g(raw, n, "score")) for n in ns],
+                [f"argmax V̄σ ({sig})"] + [_f(g(rs, n, "score")) for n in ns],
+                ["**hiệu V̄σ − V**"] + [f"**{_f(g(rs, n, 'score') - g(raw, n, 'score'), 1, True)}**"
+                                       if g(rs, n, "score") is not None and g(raw, n, "score") is not None else "–"
+                                       for n in ns],
+                ["V chọn: V / V̄σ"] + [f"{_f(g(raw, n, 'value'), 3, True)} / {_f(g(rs, n, 'value'), 3, True)}" for n in ns],
+                ["lệch thực thi: V / V̄σ"] + [f"{_f(g(raw, n, 'dev'), 3)} / {_f(g(rs, n, 'dev'), 3)}" for n in ns]]
+        L += _table(["N"] + [str(n) for n in ns], rows)
+        L += ["", "Mong đợi: argmax V tụt khi N lớn, V̄σ giữ hoặc tăng; ở N lớn, V̄σ chọn kế hoạch có *V chọn* thấp hơn "
+              "mà điểm thật cao hơn và *lệch thực thi* nhỏ hơn.", ""]
+    pairs = []
+    for label, base_p, ours_p in (("Lái (LiDAR)", "lidar_raw_", "lidar_rs_"), ("SMC", "smc_raw_", "smc_rs_")):
+        b, o = _first(A, base_p), _first(A, ours_p)
+        if b or o:
+            sb, so = (A[b]["score"] if b else None), (A[o]["score"] if o else None)
+            pairs.append([label, f"{_f(sb)} (`{b or '–'}`)", f"{_f(so)} (`{o or '–'}`)",
+                          _f(so - sb, 1, True) if sb is not None and so is not None else "–"])
+    if pairs:
+        L += _table(["cách dùng reward", "baseline (V)", "của mình (V̄σ)", "hiệu"], pairs) + [""]
+    ref = rs.get(500)
+    ctl = [("argmax V", raw.get(500)), ("argmax V̄σ, M = 4 (của mình)", ref),
+           ("V̄σ với M = 1 (chỉ nhiễu, không lấy trung bình)", _first(A, "mcss_rs_N500_", exclude=("_M4",))),
+           ("bốc theo softmax(λV)", _first(A, "softmax_raw_N500")), ("trung bình 5 critic", _first(A, "mcss_ens_mean_N500")),
+           ("LCB 5 critic", _first(A, "mcss_lcb_N500")), ("critic train có nhiễu", _first(A, "mcss_noisecritic_N500"))]
+    ctl = [(lab, t) for lab, t in ctl if t]
+    if len(ctl) > 2:
+        r0 = A[ref]["score"] if ref else None
+        L += ["**Đối chứng ở N = 500** (hiệu so với argmax V̄σ, M = 4; số âm = kém V̄σ):", ""]
+        L += _table(["phương pháp", "điểm", "hiệu so với V̄σ"],
+                    [[lab, _f(A[t]["score"]), "–" if t == ref or r0 is None or A[t]["score"] is None
+                      else _f(A[t]["score"] - r0, 1, True)] for lab, t in ctl]) + [""]
+    return L
+
+
 def _num_keys(d):
     return sorted(d, key=lambda k: float(str(k).strip("()").split(",")[0]))
 
@@ -140,6 +214,8 @@ def rl_report(root):
         rows = [["nhiễu độc lập"] + [_f(rs.get(s)) for s in sig]]
         if rs_sm:
             rows.append([f"nhiễu trơn (ℓ = {_f(c.get('smooth_corr_len'), 0)})"] + [_f(rs_sm.get(s)) for s in sig])
+        if 500 in curve:
+            rows.append(["mốc: argmax V thô, N = 500"] + [_f(curve[500]) for _ in sig])
         L += _table(["σ"] + [_f(s, 2) for s in sig], rows)
         L += ["", f"→ σ\\* = **{c.get('sigma_star')}**, loại nhiễu: **"
               + (f"trơn (ℓ = {cl_star:g})" if cl_star > 0 else "độc lập") + "**", ""]
@@ -215,6 +291,7 @@ def rl_report(root):
     for td_ in tasks:
         task = os.path.basename(td_)
         L += [f"### {task}", ""]
+        L += rl_compare(td_)
         summ = _load(os.path.join(root, f"summary_{task}.json"))
         if summ:
             L += ["**Gộp theo seed train (R5).** Điểm trung bình của từng seed, rồi mean ± std qua các seed.", ""]

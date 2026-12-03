@@ -26,7 +26,7 @@ NOTEBOOK_FLAGS = {
         "--prompt_indices", "--overwrite", "--method", "--s_flow", "--guidance_start", "--guidance_end",
         "--flux_debug", "--output_dir", "--use_smc", "--use_smc_smoothing", "--smc_sigma",
         "--smc_num_mc_samples", "--resample_frequency", "--FK_lmbda", "--FK_resample_t_start",
-        "--FK_resample_t_end", "--smc_terminal_resample", "--smc_smoothing_mode", "--smc_use_crn",
+        "--FK_resample_t_end", "--FK_lmbda_schedule", "--smc_terminal_resample", "--smc_smoothing_mode", "--smc_use_crn",
         "--smc_anneal_sigma", "--smc_anneal_schedule", "--smc_sigma_min", "--gpu_id", "--num_shards",
         "--shard_id",
     ],

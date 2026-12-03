@@ -50,7 +50,30 @@ def test_rl_report(tmp_path):
     assert "+20.0" in md                                  # gate 1: 70 - 50
     assert md.count("**ĐẠT**") == 3                       # gates 1, 2, 3 (64 - 50 >= 10)
     assert "nhiễu trơn (ℓ = 3)" in md and "loại nhiễu: **độc lập**" in md
+    assert "mốc: argmax V thô, N = 500 | 50.0 | 50.0" in md
     assert "51.0 ± 1.4" in md and "2/2" in md
+
+
+def test_rl_compare_tables(tmp_path):
+    root = str(tmp_path)
+    ev = f"{root}/eval/kitchen-partial-v0"
+    arms = {"mcss_raw_N5": 60, "mcss_raw_N500": 50, "mcss_rs_N5_s0.2_M4": 61, "mcss_rs_N500_s0.2_M4": 70,
+            "mcss_rs_N500_s0.2_M1": 52, "softmax_raw_N500_lam100": 55, "mcss_ens_mean_N500": 58,
+            "lidar_raw_N1_K150_lam100_sc0.3_te0.2": 62, "lidar_rs_N1_K150_lam100_sc0.3_te0.2_s0.2_M4": 66,
+            "smc_raw_N8_lfk10": 57, "smc_rs_N8_s0.2_M4_lfk10": 59}
+    for seed, shift in (("seed100", 0.0), ("seed50", 2.0)):
+        for tag, sc in arms.items():
+            _w(f"{ev}/{seed}/{tag}.summary.json", dict(arm=tag, n=100, mean_score=sc + shift, success_rate=0.5,
+                                                         mean_selected_value=0.4 if "raw" in tag else 0.2,
+                                                         mean_exec_dev=0.5 if "raw" in tag else 0.3))
+    md = "\n".join(ext_report.rl_compare(ev))
+    assert "trung bình 2 seed" in md and "σ = 0.2, M = 4" in md
+    assert "**+20.0**" in md and "**+1.0**" in md                     # V̄σ − V at N = 500 and N = 5
+    assert "+0.400 / +0.200" in md and "0.500 / 0.300" in md
+    assert "| Lái (LiDAR) | 63.0" in md and "| +4.0 |" in md and "| +2.0 |" in md
+    assert "V̄σ với M = 1" in md and "-18.0" in md and "trung bình 5 critic" in md
+    ext_report.main(["--exp", "rl", "--root", root])
+    assert "So sánh trực tiếp V và V̄σ" in open(f"{root}/BAO_CAO_RL.md", encoding="utf-8").read()
 
 
 def test_sr_report(tmp_path):

@@ -1200,3 +1200,15 @@ Bỏ ngày 17/11/2026 vì giới hạn GPU: thí nghiệm chỉ để vào appen
 ### T19 (Quân · RL) và T20 (Hiếu · super-resolution): mở rộng miền mới
 
 **Hướng dẫn đầy đủ nằm ở file riêng: [`PHAN_CONG_T19_T20_RL_SR.md`](PHAN_CONG_T19_T20_RL_SR.md)** (mục tiêu, tham số, từng bước, kết quả mong đợi, cổng quyết định). Notebook trong `R_rl_planning/` (Quân) và `S_super_resolution/` (Hiếu), bản sao ở gốc `RS-LiDAR/`. GPU: **L4**. Seed 100, 50, 150 (seed 100 trước).
+
+<a id="k-h1"></a>
+### K và H1 (tác giả · việc GPU từ mock review lần 5, 3/12)
+
+| Việc | Notebook (bản sao ở gốc `RS-LiDAR/`) | GPU, thời gian | Kết quả trên Drive |
+|---|---|---|---|
+| **K** · SMC với λ(t) tăng dần (R2: "chưa so với tempering") | [`K_smc_tempering/K_SMC_LambdaSchedule_N2_Colab.ipynb`](K_smc_tempering/K_SMC_LambdaSchedule_N2_Colab.ipynb) và `..._N4_Colab.ipynb` (chạy song song) | L4, 4 run mỗi notebook, ~2–4 h mỗi run | `extra_experiments/K_smc_tempering/K_summary_N2.md`, `K_summary_N4.md` |
+| **H1** · LiDAR vs RS-LiDAR dẫn hướng bằng HPSv2.1 (R4) | [`H1_hps_guidance/H1_HPS_Guidance_SD15_DDPM100_Colab.ipynb`](H1_hps_guidance/H1_HPS_Guidance_SD15_DDPM100_Colab.ipynb) | L4 (hoặc A100), chấm pool 1–2 h + Phase 2 2 × 4–5 h + GenEval ~30 phút | `extra_experiments/H1_hps_guidance/H1_summary.md` |
+
+**K:** cấu hình Table 2 (SD 1.5, DDPM-100, λ_FK = 10, σ = 0.25, M = 4, 553 prompt, seed 100); 4 run = {SMC, RS-SMC} × {λ hằng, λ(t) = λ_FK·(t+1)/100}. Trọng số exp(λ_l·r_l − λ_(l−1)·r_(l−1)) nên đích cuối không đổi (cờ `--FK_lmbda_schedule linear`). **Mong đợi:** RS-SMC vẫn hơn SMC-λ(t) (dòng "câu hỏi của reviewer" trong bảng).
+
+**H1:** dùng lại 50 latents seed 100 của Table 1, chấm thêm HPS (thô và làm mượt σ = 1, M = 4), dẫn hướng bằng c·HPS (c = std IR / std HPS trong prompt, để λ = 5000 giữ nhiệt độ), nhiễu theo prompt nên chạy tiếp được. HPS là reward được tối ưu; IR, CLIP, AS, GenEval là held-out. **Mong đợi:** RS-LiDAR ≥ LiDAR trên held-out.

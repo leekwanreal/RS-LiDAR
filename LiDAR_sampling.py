@@ -92,6 +92,8 @@ def output_folder_name(args):
         else:
             method_tag = (f"{model_tag}_SMC_N{args.num_particles}{term_suffix}"
                           f"_freq{args.resample_frequency}_lmbda{args.FK_lmbda}")
+        if getattr(args, "FK_lmbda_schedule", "constant") != "constant":
+            method_tag += f"_lsched-{args.FK_lmbda_schedule}"
         if args.use_rag:
             method_tag += f"_LiDAR_topk{args.top_k}_lmbda{int(args.lmbda)}"
     elif args.use_rag:
@@ -244,6 +246,7 @@ def main(args):
             smc_terminal_resample=args.smc_terminal_resample,
             fk_stable_weights=args.fk_stable_weights,
             FK_lmbda=args.FK_lmbda,
+            FK_lmbda_schedule=getattr(args, "FK_lmbda_schedule", "constant"),
             FK_resample_t_start=args.FK_resample_t_start,
             FK_resample_t_end=args.FK_resample_t_end,
             top_k=args.top_k,
@@ -414,6 +417,9 @@ def get_args():
 
     # Feynman-Kac resampling (SMC)
     parser.add_argument("--FK_lmbda", type=float, default=10.0)
+    parser.add_argument("--FK_lmbda_schedule", type=str, default="constant", choices=["constant", "linear"],
+                        help="SMC temperature schedule: constant lambda_FK, or linear lambda(t) = lambda_FK (t + 1) / T "
+                             "(tempered DIFF potential exp(lambda_l r_l - lambda_{l-1} r_{l-1}), same final target)")
     parser.add_argument("--FK_resample_t_start", type=int, default=20)
     parser.add_argument("--FK_resample_t_end", type=int, default=80)
 
