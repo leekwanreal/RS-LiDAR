@@ -14,7 +14,7 @@
 | Hiện tượng cần thấy | N càng lớn, argmax V càng chọn kế hoạch V ảo → điểm thật **giảm** | Chọn/lái theo CLIPIQA đẩy CLIPIQA lên nhưng ảnh không tốt hơn thật |
 | Mong đợi với R̄σ | Điểm không giảm theo N (hoặc giảm ít hơn hẳn) | Ở cùng mức CLIPIQA: Q-Align cao hơn, DISTS thấp hơn |
 
-**Seed:** mọi thứ dùng **100, 50, 150**, **luôn chạy seed 100 trước**; thí nghiệm một seed dùng 100.
+**Seed: hướng dẫn này chỉ cho seed 100.** Seed 50 và 150 mỗi người tự chạy sau, khi seed 100 đã xong.
 
 **Hạn:** cổng RL **15/12/2026**; chốt số **12/1/2027** (đăng ký abstract 14/1, nộp bài 22/1).
 
@@ -26,8 +26,8 @@
 
 | Người | GPU | Giờ GPU (ước, đo lại ở R0/S0) | Unit (L4 1.94/giờ) | Drive |
 |---|---|---|---|---|
-| Quân (T19) | L4 | ~100–150 h: train 9 lần (3 task × 3 seed) + critic phụ + đánh giá | ~200–300 | ~10–15 GB |
-| Hiếu (T20) | L4 | ~25–45 h | ~50–90 | ~25–30 GB (trọng số SeeSR/RAM ~12 GB + ảnh) |
+| Quân (T19) | L4 | ~40–60 h: train 3 lần (3 task, seed 100) + critic phụ + pilot + đánh giá | ~80–120 | ~5–10 GB |
+| Hiếu (T20) | L4 | ~15–25 h | ~30–50 | ~20–25 GB (trọng số SeeSR/RAM ~12 GB + ảnh) |
 
 T19 tốn nhiều giờ GPU hơn. Nếu tài khoản mở được 2 phiên cùng lúc thì Quân chạy song song: một phiên train (R1) task tiếp theo trong khi phiên kia chạy pilot/đánh giá.
 
@@ -40,11 +40,11 @@ T19 tốn nhiều giờ GPU hơn. Nếu tài khoản mở được 2 phiên cùn
 |---|---|
 | 👤 Người chạy | **Quân** |
 | 🧪 Thí nghiệm | RS cho lập kế hoạch bằng diffusion (Diffusion Veteran), chấm bằng điểm D4RL |
-| 📓 Notebook | [`R_rl_planning/`](R_rl_planning/): R0 → R1 → R2 → (khoá) → R1 critic phụ → R3 → R4 → … → R5 |
+| 📓 Notebook | [`R_rl_planning/`](R_rl_planning/): R0 → R1 → R2 → (khoá) → R1 critic phụ → R3 → R4 → (lặp cho 2 task còn lại) → R5 |
 | 🖥️ GPU | **L4** |
-| ⏱️ Thời gian | Xem từng bước; tổng ~100–150 h L4 |
+| ⏱️ Thời gian | Xem từng bước; tổng ~40–60 h L4 |
 | 🔗 Cần xong trước | — |
-| 📤 Nộp lại | `BAO_CAO_RL.md` sau **mỗi** bước Q1–Q8; sau Q3 thêm file `pilot_choice_kitchen-partial-v0_stride<m>.json` |
+| 📤 Nộp lại | `BAO_CAO_RL.md` sau **mỗi** bước Q1–Q7; sau Q3 thêm file `pilot_choice_kitchen-partial-v0_stride<m>.json` |
 
 **🎯 Mục tiêu.** Mỗi bước, DV sinh N kế hoạch, critic V chấm, chọn kế hoạch V cao nhất, thực hiện một hành động rồi lập lại. V là mạng học được nên **có thể bị lừa**: N càng lớn càng dễ gặp kế hoạch vô lý mà V chấm cao. Câu hỏi: (1) điểm thật có giảm khi N tăng không; (2) chọn bằng V̄σ có giữ được điểm không; (3) vì sao (cơ chế); (4) các cách "chữa" khác (ensemble, pessimism, train có nhiễu, chỉnh nhiệt độ) có làm được như vậy không.
 
@@ -60,7 +60,7 @@ T19 tốn nhiều giờ GPU hơn. Nếu tài khoản mở được 2 phiên cùn
 | LiDAR | K = 150 kế hoạch lookahead (DDIM 5 bước); pilot λ ∈ {10, 100, 1000} × scale ∈ {0.1, 0.3, 1}; lái khi t > 0.2 |
 | SMC | 8 particle, resample bước 4, 8, 12, 16 + cuối; pilot λ_FK ∈ {1, 10, 100} |
 | Episode | dev (chọn tham số): id 900000–900019, 20 episode mỗi ô; test: id 0–99 (Kitchen), 0–49 (AntMaze) |
-| Seed | train 100 → 50 → 150; seed đánh giá cố định 100 (mọi phương pháp chạy trên **đúng cùng** các episode → so sánh ghép cặp) |
+| Seed | train **100**; seed đánh giá cố định 100 (mọi phương pháp chạy trên **đúng cùng** các episode → so sánh ghép cặp) |
 
 λ, scale, λ_FK được chọn sao cho **baseline thô** tốt nhất, rồi RS dùng nguyên: baseline được lợi thế.
 
@@ -76,9 +76,8 @@ Mọi notebook: upload lên Colab, **L4**, **Run all**. Bị ngắt thì Run all
 | ⏸ | — | — | **Gửi `BAO_CAO_RL.md` + `pilot_choice_*.json`, chờ tác giả khoá pre-registration** | — |
 | **Q4** | `R1_TrainDV_Colab` | `TRAIN_MAIN = False`, `TRAIN_EXTRA_CRITICS = True`, `NOISE_AUG_SIGMA = σ*` (lấy trong báo cáo) | Train 5 critic phụ (4 ensemble + 1 có nhiễu) cho các đối chứng | ~5 × 30–60 phút |
 | **Q5** | `R3_StateBank_Colab` rồi `R4_FullEval_Colab` | `TASK`, `SEED = 100` | R3: cơ chế trên 2000 trạng thái. R4: mọi phương pháp trên episode test | R3 ~1 h; R4 theo số đo ở Q1 |
-| **Q6** | lặp Q2 → Q4 → Q5 | `kitchen-mixed-v0` seed 100, rồi `antmaze-medium-play-v2` seed 100 | Có seed 100 của cả 3 task = đủ một bảng sơ bộ | |
-| **Q7** | lặp Q2 → Q4 → R4 | seed 50, rồi 150, cho cả 3 task | R3 cho seed 50/150 chỉ chạy nếu còn GPU | 6 lần train |
-| **Q8** | `R5_Analyze_Colab` | — | Gộp 3 seed: mean ± std, hiệu ghép cặp, nén lưu trữ | CPU, vài phút |
+| **Q6** | lặp Q2 → Q4 → Q5 | `kitchen-mixed-v0`, rồi `antmaze-medium-play-v2` (đều `SEED = 100`) | Đủ seed 100 của cả 3 task | |
+| **Q7** | `R5_Analyze_Colab` | — | Tổng hợp mọi task-seed đã có, nén lưu trữ | CPU, vài phút |
 
 Nếu cổng 15/12 chọn biến thể stride 1 (xem bảng 📊): đặt `STRIDE_OVERRIDE = 1` ở **mọi** notebook R1–R4 từ đó về sau.
 
@@ -86,8 +85,8 @@ Nếu cổng 15/12 chọn biến thể stride 1 (xem bảng 📊): đặt `STRID
 - **Q1:** mục 1 của báo cáo: bảng `task · obs · act · chiều hằng · giây/bước · giờ/50 ep`. Phải đủ 4 task; Kitchen obs 60 / act 9, AntMaze obs 29 / act 8, Maze2D obs 4 / act 2.
 - **Q2, Q4:** mục 2: dòng của task-seed vừa train có `planner 1000k`, `critic 200k: có`, `policy 1M: có`, trạng thái `xong`; sau Q4 cột `critic thêm` = `s1, s2, s3, s4, s9`. Log train in loss giảm dần.
 - **Q3:** mục 3 (bảng điểm theo N, bảng σ, lưới LiDAR, bảng SMC, **bảng Cổng 15/12**) và mục 4 (state bank).
-- **Q5–Q7:** mục 4 (state bank của task-seed) và mục 5 (bảng từng phương pháp).
-- **Q8:** mục 5: bảng mean ± std qua 3 seed và bảng so sánh ghép cặp.
+- **Q5, Q6:** mục 4 (state bank của task-seed) và mục 5 (bảng từng phương pháp).
+- **Q7:** mục 5: bảng tổng hợp theo task và bảng so sánh ghép cặp.
 
 **📦 Đầu ra** (trên Drive, `extra_experiments/R_rl_planning/`)
 
@@ -98,7 +97,7 @@ Nếu cổng 15/12 chọn biến thể stride 1 (xem bảng 📊): đặt `STRID
 | `pilot_choice_<task>_stride<m>.json` | Kết quả pilot và tham số đã chọn (σ\*, λ, scale, λ_FK) |
 | `bank/<task>/seed<k>/bank_summary.json` | Cơ chế: flip rate, lead của A dưới nhiễu, Kendall τ |
 | `eval/<task>/seed<k>/<phương pháp>.jsonl` + `.summary.json` | Từng episode và trung bình: điểm, tỉ lệ có điểm, V của kế hoạch được chọn, độ lệch thực thi |
-| `summary_<task>.md/.json` | Gộp 3 seed (R5) |
+| `summary_<task>.md/.json` | Tổng hợp theo task (R5) |
 | `BAO_CAO_RL.md` | Tất cả những thứ trên, giải thích bằng tiếng Việt |
 
 Tên phương pháp đọc thế nào (báo cáo có cột "nghĩa"): `mcss_raw_N500` = chọn argmax V thô trong 500 kế hoạch; `mcss_rs_N500_s0.2_M4` = chọn argmax V̄σ (σ = 0.2, M = 4); `mcss_ens_mean_N500` / `mcss_lcb_N500_k1` = trung bình / LCB của 5 critic; `mcss_noisecritic_N500` = critic train có nhiễu; `softmax_raw_N500_lam…` = bốc ngẫu nhiên theo softmax(λV); `lidar_raw_…` / `lidar_rs_…` = LiDAR / RS-LiDAR; `smc_raw_N8_…` / `smc_rs_N8_…` = SMC / RS-SMC.
@@ -110,7 +109,7 @@ Tên phương pháp đọc thế nào (báo cáo có cột "nghĩa"): `mcss_raw_
 - **Q3, cổng:** (1) điểm ở N = 500 thấp hơn N = 50 ít nhất 5 điểm; (2) flip rate > 0 và tỉ lệ "A dẫn" giảm khi s tăng (ví dụ 100% ở s = 0 xuống dưới 50% ở s ≥ σ\*); (3) argmax V̄σ\* ở N = 500 gỡ lại ít nhất một nửa mức giảm.
 - **R3 (cơ chế):** lead của A **dương ở s = 0 nhưng về 0 hoặc âm khi s > 0** (A chỉ dẫn khi không bị xê dịch = điểm ảo); tỉ lệ "đổi argmax" tăng theo N; Kendall τ giữa V và V̄σ **dương rõ** (≥ 0.5: R̄σ không chấm ngẫu nhiên).
 - **R4 (kết quả chính):**
-  - argmax V **giảm** theo N, argmax V̄σ **phẳng hoặc tăng**; ở N = 500, V̄σ hơn V **ở cả 3 seed**.
+  - argmax V **giảm** theo N, argmax V̄σ **phẳng hoặc tăng**; ở N = 500, V̄σ hơn V rõ rệt.
   - Cột `V chọn` của V̄σ **thấp hơn** V (nó không đuổi theo điểm ảo) trong khi điểm thật cao hơn; cột `lệch thực thi` của V̄σ **thấp hơn** (kế hoạch khả thi hơn). Đây là chẩn đoán đẹp nhất cho bài.
   - Đối chứng: RS với M = 1 không bằng M = 4 (lấy trung bình mới là phần quan trọng); softmax không bằng; ensemble/LCB/critic có nhiễu có thể đỡ một phần nhưng không vượt V̄σ.
   - RS-LiDAR ≥ LiDAR, RS-SMC ≥ SMC.
@@ -127,14 +126,13 @@ Tên phương pháp đọc thế nào (báo cáo có cột "nghĩa"): `mcss_raw_
 
 | Kết quả | Nghĩa là | Làm gì tiếp |
 |---|---|---|
-| ✅ Cổng 1, 2, 3 đều ĐẠT | Có hiện tượng, có cơ chế, RS sửa được | Gửi báo cáo; tác giả khoá pre-registration; chạy Q4 → Q8 |
+| ✅ Cổng 1, 2, 3 đều ĐẠT | Có hiện tượng, có cơ chế, RS sửa được | Gửi báo cáo; tác giả khoá pre-registration; chạy Q4 → Q7 |
 | ⚠️ Cổng 1 KHÔNG ĐẠT (điểm không giảm theo N) | DV gốc (stride 4) không bị lừa; bài trước chỉ ghi nhận suy giảm ở biến thể stride 1 | Chạy R1 với `STRIDE_OVERRIDE = 1` (kitchen-partial seed 100), rồi R2 với `STRIDE_OVERRIDE = 1`. Báo cả hai setting trong phụ lục |
 | ⚠️ Cổng 1 ĐẠT nhưng cổng 3 KHÔNG ĐẠT | Có lỗi nhưng V̄σ không sửa được ở σ đã thử | Báo nhóm trước khi chạy tiếp; xem bảng σ (có thể cần σ lớn hơn) |
 | ⚠️ Cổng 2 KHÔNG ĐẠT | Lỗi không do điểm ảo (A không mất lợi thế dưới nhiễu) | Báo nhóm; phần cơ chế không dùng được trong bài |
 | ❌ Cả stride 1 cũng không suy giảm | RL không có lỗi để sửa | Dừng T19, báo nhóm; bài dùng T20 là thí nghiệm ngoài text-to-image |
 | ❌ Điểm N = 150 dưới 50 | Tái lập DV hỏng | Dừng, gửi log train và báo cáo |
-| ✅ R4: V̄σ > V ở N = 500 ở cả 3 seed, đối chứng không vượt | Kết quả chính | Gửi báo cáo sau Q8; số vào bảng RL của bài |
-| ⚠️ R4: V̄σ > V ở 2/3 seed | Có xu hướng nhưng chưa chắc | Báo đúng 2/3 trong bài, không giấu seed thua |
+| ✅ R4: V̄σ > V ở N = 500, đối chứng không vượt | Kết quả chính | Gửi báo cáo sau Q7; số vào bảng RL của bài |
 
 ---
 
@@ -147,7 +145,7 @@ Tên phương pháp đọc thế nào (báo cáo có cột "nghĩa"): `mcss_raw_
 | 🧪 Thí nghiệm | RS cho super-resolution: chọn/lái SeeSR theo CLIPIQA, chấm bằng ảnh HR gốc và metric khác họ |
 | 📓 Notebook | [`S_super_resolution/`](S_super_resolution/): S0 → S1 → (khoá) → S2 → S3 → S4 → S5 |
 | 🖥️ GPU | **L4** |
-| ⏱️ Thời gian | ~25–45 h L4 tổng |
+| ⏱️ Thời gian | ~15–25 h L4 tổng |
 | 🔗 Cần xong trước | — (không phụ thuộc T19) |
 | 📤 Nộp lại | `BAO_CAO_SR.md` sau **mỗi** bước H1–H6; sau H2 thêm `sr_pilot_choice.json`; sau H6 file zip lưu trữ |
 
@@ -165,7 +163,7 @@ Tên phương pháp đọc thế nào (báo cáo có cột "nghĩa"): `mcss_raw_
 | LiDAR | 50 ứng viên lookahead (DPM-Solver 5 bước, seed 100), λ = 5000, lái khi timestep > 200; quét scale `0,3,6,12.5,25`; scale chính `SCALE_MAIN` |
 | SMC | 8 particle, resample bước 10, 15, …, 40, λ_FK = 10 |
 | Held-out (không dùng để chọn) | Q-Align, MANIQA, TOPIQ, MUSIQ, NIQE; so với HR: PSNR-Y, SSIM, LPIPS, DISTS; PSNR giữa ảnh SR thu nhỏ và ảnh LR |
-| Seed | G1, quét scale, SMC: 100; kết quả chính (SeeSR gốc, LiDAR, RS-LiDAR): 100 → 50 → 150 |
+| Seed | **100** cho mọi bước |
 
 **▶ Các bước**
 
@@ -177,7 +175,7 @@ Mọi notebook: upload lên Colab, **L4**, **Run all**. Bị ngắt thì Run all
 | **H2** | `S1_Pilot_Params_Colab` | Sau khi chạy xong: mục 9, `SIGMA_STAR` và `SCALES` (theo báo cáo, hoặc tác giả gửi giá trị) → chạy lại cell mục 9 và cell báo cáo | 30 ảnh dev: phản ứng IQA với nhiễu; pool 16 → **cổng G2–G5**; LiDAR 3 mức scale trên 10 ảnh | 2–3 h |
 | ⏸ | — | — | **Gửi `BAO_CAO_SR.md` + `sr_pilot_choice.json`, chờ tác giả khoá pre-registration và báo `SCALE_MAIN`** | — |
 | **H3** | `S2_BoN_Pool_Colab` | — | Best-of-N trên RealSR + DRealSR, mọi quy tắc chọn trên cùng pool | 4–8 h |
-| **H4** | `S3_LiDAR_Colab` | `SCALE_MAIN` (tác giả báo) | Lượt 1 (seed 100): SeeSR gốc, ứng viên lookahead, quét 5 scale (RealSR), LiDAR thô + RS-LiDAR ở scale chính. Lượt 2: seed 50, 150 | 10–20 h (có thể nhiều phiên; resume) |
+| **H4** | `S3_LiDAR_Colab` | `SCALE_MAIN` (tác giả báo) | Seed 100: SeeSR gốc, ứng viên lookahead, quét 5 scale (RealSR), LiDAR thô + RS-LiDAR ở scale chính trên RealSR và DRealSR | 5–10 h (có thể nhiều phiên; resume) |
 | **H5** | `S4_SMC_Colab` | — | SMC thô vs RS-SMC, RealSR, seed 100 (tự dừng nếu H1 báo CLIPIQA không chạy trong môi trường SeeSR) | 3–6 h |
 | **H6** | `S5_Score_HeldOut_Colab` | — | Chấm held-out mọi đầu ra, phân tích, nén `S_super_resolution` thành zip | 2–4 h |
 
@@ -213,7 +211,7 @@ Mọi notebook: upload lên Colab, **L4**, **Run all**. Bị ngắt thì Run all
 - **H4:**
   - **Mốc kiểm tra:** `lidar_raw_sc0_seed100` và `lidar_rs_…_sc0_seed100` gần như **trùng** `base/seed100` (scale 0 = không lái, cùng nhiễu khởi tạo). Lệch rõ → báo nhóm.
   - **Đường Pareto:** vẽ CLIPIQA (ngang) với Q-Align hoặc DISTS (dọc) theo 5 scale: ở cùng mức CLIPIQA, đường RS-LiDAR **cao hơn** (Q-Align) / **thấp hơn** (DISTS) đường LiDAR thô.
-  - Ở `SCALE_MAIN`, 3 seed: RS-LiDAR tốt hơn LiDAR thô trên held-out ở cả 3 seed, CLIPIQA chênh không nhiều.
+  - Ở `SCALE_MAIN`: RS-LiDAR tốt hơn LiDAR thô trên held-out ở cả RealSR và DRealSR, CLIPIQA chênh không nhiều.
 - **H5:** RS-SMC ≥ SMC trên held-out ở mức CLIPIQA tương đương.
 
 **⚠️ Lưu ý**
@@ -221,7 +219,7 @@ Mọi notebook: upload lên Colab, **L4**, **Run all**. Bị ngắt thì Run all
 - **H1 lỗi khi nạp SeeSR (transformers / diffusers):** xoá `RS-LiDAR/envs/srenv_py310_seesr_v1.tar.gz` rồi Run all; vẫn lỗi thì gửi log.
 - **H2 báo `Không thấy DIV2K`:** dừng, báo nhóm để chọn tập dev khác (không được trùng RealSR/DRealSR).
 - **Không** chạy H3–H6 trước khi pre-registration được khoá. Không chọn σ, scale bằng kết quả trên RealSR/DRealSR.
-- H4 dài nhất: chạy nhiều phiên, mỗi lần Run all là tiếp tục từ ảnh đang dở. Lượt seed 100 xong là đủ cho đường Pareto và một bảng sơ bộ.
+- H4 dài nhất: chạy nhiều phiên, mỗi lần Run all là tiếp tục từ ảnh đang dở.
 - Drive cần trống ~25–30 GB.
 
 **📊 Đọc kết quả và làm gì tiếp**
@@ -234,7 +232,7 @@ Mọi notebook: upload lên Colab, **L4**, **Run all**. Bị ngắt thì Run all
 | ❌ G2 KHÔNG ĐẠT | Chọn theo CLIPIQA không hack trên SeeSR: không có gì để sửa | **Dừng T20**, báo nhóm; bỏ SR khỏi bài |
 | ⚠️ G3 KHÔNG ĐẠT | R̄σ đổi thứ hạng quá nhiều hoặc ưu tiên tần số cao | Vẫn chạy tiếp, ghi là giới hạn trong bài |
 | ⚠️ G5: một metric |ρ| ≥ 0.7 | Metric đó quá giống CLIPIQA | Metric đó không được tính là held-out |
-| ✅ H4: Pareto của RS trội, 3 seed cùng chiều | Kết quả chính của SR | Gửi báo cáo sau H6; số vào bảng SR của bài |
+| ✅ H4: Pareto của RS trội, cùng chiều trên RealSR và DRealSR | Kết quả chính của SR | Gửi báo cáo sau H6; số vào bảng SR của bài |
 | ⚠️ H4: hai đường Pareto cắt nhau | RS chỉ tốt hơn ở một vùng scale | Báo nhóm; bài chỉ nói đúng vùng đó |
 
 ---
