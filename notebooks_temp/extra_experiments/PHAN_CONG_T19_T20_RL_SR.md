@@ -139,6 +139,55 @@ Tên phương pháp đọc thế nào (báo cáo có cột "nghĩa"): `mcss_raw_
 <a id="t20"></a>
 ## T20 · Hiếu · Super-resolution: SeeSR + CLIPIQA
 
+> ### 📌 Việc trước tiên (không cần GPU): gửi số **từng seed** của Table 2 (SMC) và Table 3 (FLUX)
+>
+> Bài đang báo trung bình 3 seed (**50, 100, 150**) mà chưa có số từng seed để báo độ lệch chuẩn (std). Hiếu đã chạy các run này nên chỉ cần lấy lại số trong file kết quả trên Drive, **không chạy lại gì**.
+>
+> **Cần gửi, theo thứ tự ưu tiên:**
+>
+> 1. **SMC và RS-SMC, N = 2, seed 100:** Mean, BoN, Std.
+> 2. **SMC và RS-SMC, N = 4, seed 100:** Mean, BoN, Std.
+> 3. **Table 2 đầy đủ:** 4 phương pháp (SMC, RS-SMC, LiDAR+SMC, LiDAR+RS-SMC) × N = 2, 4, 8, 16 × seed 50, 100, 150; mỗi ô Mean, BoN (và Std nếu file có).
+> 4. **Table 3 FLUX:** 3 phương pháp (Vanilla, LiDAR, RS-LiDAR) × seed 50, 100, 150; mỗi ô IR, CLIP, GenEval.
+>
+> **Ba câu cần trả lời kèm:**
+>
+> - (a) Ba seed của FLUX có **dùng chung một pool ứng viên** (một lần sinh Phase 1) không, hay mỗi seed sinh pool riêng?
+> - (b) Bảng độ đa dạng SMC ở phụ lục D.9 được tính từ seed nào?
+> - (c) Các run chỉ chạy một seed (lịch σ(t) static/cosine/linear ở N = 2; λ_FK = 3 và 30; σ_init = 0.5 ở N = 4) có đúng là seed 100 không?
+>
+> **Nghĩa các chỉ số của Table 2** (tính trên các particle cuối của mỗi prompt, rồi lấy trung bình 553 prompt):
+>
+> - `mean` = ImageReward trung bình của các particle;
+> - `bon` = ImageReward của particle cao nhất (Best-of-N);
+> - `std` = độ lệch chuẩn giữa các particle.
+>
+> **Format gửi:** một bảng CSV, **mỗi dòng một con số**, giữ **đủ chữ số như trong file** (không làm tròn). Dán vào Google Docs hoặc gửi file `.csv`, thứ tự dòng tuỳ ý:
+>
+> ```
+> bang,phuong_phap,N,chi_so,seed,gia_tri,file_nguon
+> T2,SMC,2,mean,100,0.41234567,<đường dẫn file trên Drive>
+> T2,SMC,2,bon,100,0.71234567,<...>
+> T2,SMC,2,std,100,0.18234567,<...>
+> T2,RS-SMC,2,mean,100,...,<...>
+> T2,LiDAR+RS-SMC,16,bon,150,...,<...>
+> T3,RS-LiDAR,-,IR,50,...,<...>
+> T3,Vanilla,-,GenEval,150,...,<...>
+> ```
+>
+> **Giá trị hợp lệ của từng cột:**
+>
+> - `bang`: `T2` hoặc `T3`.
+> - `phuong_phap`: một trong `SMC`, `RS-SMC`, `LiDAR+SMC`, `LiDAR+RS-SMC` (T2) hoặc `Vanilla`, `LiDAR`, `RS-LiDAR` (T3).
+> - `N`: `2`, `4`, `8`, `16` (T2) hoặc `-` (T3).
+> - `chi_so`: `mean`, `bon`, `std` (T2) hoặc `IR`, `CLIP`, `GenEval` (T3).
+> - `seed`: `50`, `100` hoặc `150`.
+> - `file_nguon`: file trên Drive lấy ra số đó.
+>
+> **Nếu được, gửi kèm luôn các file JSON gốc** của từng run (file có số, ví dụ `*final_metrics*.json`, `results.json`), nén thành một zip, tên thư mục có seed. Có file gốc thì tác giả tự đối chiếu được, ít phải hỏi lại.
+>
+> Tác giả sẽ kiểm trung bình 3 seed có khớp số trong bài không, rồi đưa std vào phụ lục. Số nào không tìm thấy thì ghi `thiếu`, **không ước lượng**.
+
 | | |
 |---|---|
 | 👤 Người chạy | **Hiếu** |
@@ -147,7 +196,7 @@ Tên phương pháp đọc thế nào (báo cáo có cột "nghĩa"): `mcss_raw_
 | 🖥️ GPU | **L4** |
 | ⏱️ Thời gian | ~15–25 h L4 tổng |
 | 🔗 Cần xong trước | — (không phụ thuộc T19) |
-| 📤 Nộp lại | `BAO_CAO_SR.md` sau **mỗi** bước H1–H6; sau H2 thêm `sr_pilot_choice.json`; sau H6 file zip lưu trữ |
+| 📤 Nộp lại | Bảng số từng seed Table 2–3 (mục 📌 trên, gửi trước); `BAO_CAO_SR.md` sau **mỗi** bước H1–H6; sau H2 thêm `sr_pilot_choice.json`; sau H6 file zip lưu trữ |
 
 **🎯 Mục tiêu.** SeeSR phóng ảnh mờ 128px thành 512px. Ta dùng **CLIPIQA** (metric "ảnh đẹp" không cần ảnh gốc) làm reward để chọn (Best-of-N) hoặc lái (LiDAR, SMC). Các bài trước ghi nhận tối ưu theo CLIPIQA dễ sinh **texture bịa**: CLIPIQA tăng mà ảnh xa ảnh gốc hơn. Câu hỏi: (1) hiện tượng đó có thật trên SeeSR không; (2) chọn/lái bằng R̄σ có cho ảnh **thật sự** tốt hơn ở cùng mức CLIPIQA không.
 
