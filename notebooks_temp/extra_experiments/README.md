@@ -12,6 +12,8 @@
 
 **Mở rộng miền mới (3/12):** **Quân** làm T19 (RL), **Hiếu** làm T20 (super-resolution): xem file riêng [`PHAN_CONG_T19_T20_RL_SR.md`](PHAN_CONG_T19_T20_RL_SR.md).
 
+**Đầu ra và kết quả mong đợi của mọi thí nghiệm đang chạy (K, G2, RL, SR, số từng seed):** [`KET_QUA_MONG_DOI.md`](KET_QUA_MONG_DOI.md). ⚠️ File đó có số minh hoạ gắn chữ `MOCK`: không phải kết quả, không chép đi đâu.
+
 ---
 
 ## Mục lục
