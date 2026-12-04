@@ -328,12 +328,16 @@ def rl_report(root):
 
 
 # ------------------------------------------------------------------------------------------------------------ SR
-PAPER_REALSR = dict(psnry=25.18, ssim=0.7216, lpips=0.3009, dists=0.2223, maniqa=0.6442, musiq=69.77, clipiqa=0.6612,
-                    niqe=5.4081)
+# SeeSR Table 2 (RealSR). Keys are our metric names: PSNR/SSIM on the YCbCr Y channel and the PIPAL-trained MANIQA,
+# as in the SR literature and in pyiqa < 0.1.8 (see experiments/sr_score.py).
+PAPER_REALSR = {"psnry_ycbcr": 25.18, "ssim_ycbcr": 0.7216, "lpips": 0.3009, "dists": 0.2223, "maniqa-pipal": 0.6442,
+                "musiq": 69.77, "clipiqa": 0.6612, "niqe": 5.4081}
 LOWER_BETTER = {"niqe", "lpips", "dists"}
-SHOW = ["clipiqa", "qalign_4bit", "maniqa", "topiq_nr", "musiq", "niqe", "psnry", "ssim", "lpips", "dists", "lr_psnr"]
-MNAME = {"clipiqa": "CLIPIQA (guide)", "qalign_4bit": "Q-Align", "maniqa": "MANIQA", "topiq_nr": "TOPIQ", "musiq": "MUSIQ",
-         "niqe": "NIQE", "psnry": "PSNR-Y", "ssim": "SSIM", "lpips": "LPIPS", "dists": "DISTS", "lr_psnr": "PSNR với LR"}
+SHOW = ["clipiqa", "qalign_4bit", "maniqa", "maniqa-pipal", "topiq_nr", "musiq", "niqe", "psnry", "ssim", "psnry_ycbcr",
+        "ssim_ycbcr", "lpips", "dists", "lr_psnr"]
+MNAME = {"clipiqa": "CLIPIQA (guide)", "qalign_4bit": "Q-Align", "maniqa": "MANIQA (KonIQ)", "topiq_nr": "TOPIQ", "musiq": "MUSIQ",
+         "niqe": "NIQE", "psnry": "PSNR-Y (YIQ)", "ssim": "SSIM (YIQ)", "lpips": "LPIPS", "dists": "DISTS", "lr_psnr": "PSNR với LR",
+         "maniqa-pipal": "MANIQA (PIPAL)", "psnry_ycbcr": "PSNR-Y (YCbCr)", "ssim_ycbcr": "SSIM (YCbCr)"}
 
 
 def _hdr(m):

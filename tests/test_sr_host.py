@@ -97,3 +97,39 @@ def test_sr_analyze_on_synthetic_pool(tmp_path):
     assert r.returncode == 0, r.stderr
     res = json.load(open(tmp_path / "sr_analysis.json"))
     assert res["best_of_n"]["raw"]["n"] == 3 and "rs_0.016" in res["best_of_n"]
+
+
+def test_sr_score_heldout_variants_and_incremental(tmp_path, monkeypatch):
+    """psnry_ycbcr/ssim_ycbcr map to pyiqa psnry/ssim with color_space='ycbcr'; a re-run with new metrics only
+    computes the missing ones and keeps the cached values."""
+    import json
+    import sys
+    import types
+
+    import numpy as np
+    from PIL import Image
+
+    calls = []
+
+    def create_metric(name, device=None, as_loss=False, **opts):
+        calls.append((name, opts))
+        val = 25.3 if opts.get("color_space") == "ycbcr" else {"psnry": 24.0, "maniqa": 0.5}.get(name, 0.7)
+        return lambda x, *ref: __import__("torch").full((x.shape[0],), val)
+
+    monkeypatch.setitem(sys.modules, "pyiqa", types.SimpleNamespace(create_metric=create_metric))
+    from experiments import sr_score
+    for sub, size in (("LR", 8), ("HR", 32), ("out", 32)):
+        (tmp_path / sub).mkdir()
+        for n in ("a", "b"):
+            Image.fromarray(np.full((size, size, 3), 128, np.uint8)).save(tmp_path / sub / f"{n}.png")
+    base = ["--mode", "heldout", "--img_dirs", str(tmp_path / "out"), "--hr_dir", str(tmp_path / "HR"),
+            "--lr_dir", str(tmp_path / "LR"), "--device", "cpu"]
+    sr_score.main(base + ["--metrics", "psnry,maniqa"])
+    first = json.load(open(tmp_path / "out_metrics.json"))
+    calls.clear()
+    sr_score.main(base + ["--metrics", "psnry,maniqa,psnry_ycbcr"])
+    res = json.load(open(tmp_path / "out_metrics.json"))
+    assert ("psnry", {"color_space": "ycbcr"}) in calls
+    assert res["a"]["psnry"] == first["a"]["psnry"] == 24.0 and abs(res["a"]["psnry_ycbcr"] - 25.3) < 1e-5
+    summ = json.load(open(tmp_path / "out_summary.json"))
+    assert summ["n"] == 2 and abs(summ["psnry_ycbcr"] - 25.3) < 1e-5 and "lr_psnr" in summ

@@ -16,7 +16,8 @@ import glob
 import json
 import os
 
-HELD = ["qalign_4bit", "maniqa", "topiq_nr", "musiq", "niqe", "clipiqa", "psnry", "ssim", "lpips", "dists", "lr_psnr"]
+HELD = ["qalign_4bit", "maniqa", "maniqa-pipal", "topiq_nr", "musiq", "niqe", "clipiqa", "psnry", "ssim", "psnry_ycbcr",
+        "ssim_ycbcr", "lpips", "dists", "lr_psnr"]
 
 
 def build_parser():

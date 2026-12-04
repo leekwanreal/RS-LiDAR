@@ -9,15 +9,27 @@
 --mode heldout: per-image metrics of every PNG in each --img_dirs folder (or of every pool candidate with
     --pool_root): held-out no-reference IQA (qalign_4bit, maniqa, topiq_nr, musiq, niqe), the guide (clipiqa),
     full-reference metrics against the HR image (psnry, ssim, lpips, dists) and LR consistency (PSNR between the
-    bicubic x1/4 downsampled output and the LR input). LR/HR files are matched by sorted order. Resumable.
+    bicubic x1/4 downsampled output and the LR input). LR/HR files are matched by sorted order. Resumable: images
+    already scored are re-opened only for metrics they do not have yet.
+
+SR convention (used by SeeSR Table 2): PSNR/SSIM on the BT.601 YCbCr Y channel in [16, 235] ("psnry_ycbcr",
+"ssim_ycbcr"); pyiqa's own "psnry"/"ssim" use the full-range YIQ luminance, which gives exactly 20*log10(255/219)
+= 1.32 dB lower PSNR. "maniqa" in pyiqa >= 0.1.8 is the KonIQ-trained model; "maniqa-pipal" was the default before.
 """
 import argparse
 import glob
 import json
 import os
 
-NR = ["qalign_4bit", "maniqa", "topiq_nr", "musiq", "niqe", "clipiqa"]
-FR = ["psnry", "ssim", "lpips", "dists"]
+NR = ["qalign_4bit", "maniqa", "maniqa-pipal", "topiq_nr", "musiq", "niqe", "clipiqa"]
+FR = ["psnry", "ssim", "psnry_ycbcr", "ssim_ycbcr", "lpips", "dists"]
+# our metric name -> (pyiqa metric name, extra options)
+VARIANTS = {"psnry_ycbcr": ("psnry", {"color_space": "ycbcr"}), "ssim_ycbcr": ("ssim", {"color_space": "ycbcr"})}
+
+
+def create_metric(pyiqa, name, dev):
+    base, opts = VARIANTS.get(name, (name, {}))
+    return pyiqa.create_metric(base, device=dev, as_loss=False, **opts)
 
 
 def build_parser():
@@ -105,17 +117,24 @@ def main(argv=None):
     if not args.lr_dir:
         raise SystemExit("--lr_dir is required for --mode heldout (outputs are matched to LR/HR by LR file name)")
     metrics = [m for m in args.metrics.split(",") if m]
-    models = {m: pyiqa.create_metric(m, device=dev, as_loss=False) for m in metrics}
+    models = {m: create_metric(pyiqa, m, dev) for m in metrics}
     hr = sorted(glob.glob(os.path.join(args.hr_dir, "*.png"))) if args.hr_dir else []
     lr = sorted(glob.glob(os.path.join(args.lr_dir, "*.png"))) if args.lr_dir else []
     lr_names = [os.path.splitext(os.path.basename(p))[0] for p in lr]
 
-    def score_files(files, ref_index):
+    def todo(have):
+        """metrics still missing for one cached entry (lr_psnr counts when --lr_dir is given)."""
+        need = [m for m in metrics if not (m in FR and not hr)] + (["lr_psnr"] if lr else [])
+        return [m for m in need if m not in have]
+
+    def score_files(files, ref_index, only=None):
         out = {}
         x = load_pm1(files, dev)
         x01 = ((x + 1) / 2).clamp(0, 1)
         with torch.no_grad():
             for m, model in models.items():
+                if only is not None and m not in only:
+                    continue
                 if m in FR:
                     if not hr:
                         continue
@@ -123,7 +142,7 @@ def main(argv=None):
                     out[m] = model(x01, ref).reshape(-1).tolist()
                 else:
                     out[m] = model(x01).reshape(-1).tolist()
-            if lr:
+            if lr and (only is None or "lr_psnr" in only):
                 lrt = ((load_pm1([lr[ref_index]], dev) + 1) / 2).clamp(0, 1)
                 down = torch.nn.functional.interpolate(x01, size=lrt.shape[-2:], mode="bicubic", align_corners=False)
                 mse = ((down.clamp(0, 1) - lrt) ** 2).mean(dim=(1, 2, 3))
@@ -135,10 +154,11 @@ def main(argv=None):
         res = json.load(open(fp)) if os.path.exists(fp) else {}
         for d in sorted(glob.glob(os.path.join(args.pool_root, "pool", "*"))):
             name = os.path.basename(d)
-            if name in res or name not in lr_names:
+            if name not in lr_names or (name in res and not todo(res[name])):
                 continue
             files = sorted(glob.glob(os.path.join(d, "*.png")))
-            res[name] = score_files(files, lr_names.index(name))
+            res[name] = {**res.get(name, {}),
+                         **score_files(files, lr_names.index(name), todo(res[name]) if name in res else None)}
             with open(fp, "w") as f:
                 json.dump(res, f)
             print(f"[heldout pool] {name}", flush=True)
@@ -149,12 +169,14 @@ def main(argv=None):
         res = json.load(open(fp)) if os.path.exists(fp) else {}
         for p in sorted(glob.glob(os.path.join(d, "*.png"))):
             name = os.path.splitext(os.path.basename(p))[0]
-            if name in res or name not in lr_names:
+            if name not in lr_names or (name in res and not todo(res[name])):
                 continue
-            res[name] = {k: v[0] for k, v in score_files([p], lr_names.index(name)).items()}
+            new = score_files([p], lr_names.index(name), todo(res[name]) if name in res else None)
+            res[name] = {**res.get(name, {}), **{k: v[0] for k, v in new.items()}}
             with open(fp, "w") as f:
                 json.dump(res, f)
-        summ = {k: float(np.mean([v[k] for v in res.values()])) for k in next(iter(res.values()))} if res else {}
+        keys = sorted({k for v in res.values() for k in v})
+        summ = {k: float(np.mean([v[k] for v in res.values() if k in v])) for k in keys}
         with open(d.rstrip("/\\") + "_summary.json", "w") as f:
             json.dump(dict(n=len(res), **summ), f, indent=1)
         print(f"[heldout] {d}: n={len(res)} " + " ".join(f"{k}={v:.4f}" for k, v in summ.items()), flush=True)
