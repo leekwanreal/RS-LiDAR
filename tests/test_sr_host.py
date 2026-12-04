@@ -64,7 +64,7 @@ def test_smc_resamples_consistently_and_forwards_attributes():
     assert hook.n_resamples == 1 and torch.all(hook.r_prev == 50.0)
 
 
-@pytest.mark.parametrize("mod", ["sr_generate", "sr_score", "sr_analyze", "sr_noise_response"])
+@pytest.mark.parametrize("mod", ["sr_generate", "sr_score", "sr_analyze", "sr_noise_response", "sr_dev_set"])
 def test_help(mod):
     r = subprocess.run([sys.executable, "-m", f"experiments.{mod}", "--help"], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
@@ -133,3 +133,120 @@ def test_sr_score_heldout_variants_and_incremental(tmp_path, monkeypatch):
     assert res["a"]["psnry"] == first["a"]["psnry"] == 24.0 and abs(res["a"]["psnry_ycbcr"] - 25.3) < 1e-5
     summ = json.load(open(tmp_path / "out_summary.json"))
     assert summ["n"] == 2 and abs(summ["psnry_ycbcr"] - 25.3) < 1e-5 and "lr_psnr" in summ
+
+
+def _png(path, size, val=128):
+    from PIL import Image
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(np.full((size, size, 3), val, np.uint8)).save(path)
+
+
+def _fake_pyiqa(monkeypatch, batch1=(), fail=()):
+    """pyiqa stand-in: metrics in `batch1` reject batches > 1 (like Q-Align), metrics in `fail` cannot be created."""
+    def create_metric(name, device=None, as_loss=False, **opts):
+        if name in fail:
+            raise RuntimeError(f"cannot load {name}")
+
+        def m(x, *ref):
+            assert not (name in batch1 and x.shape[0] != 1), "Currently, only support batch size 1."
+            return torch.full((x.shape[0],), 0.5) + x.mean(dim=(1, 2, 3))
+        return m
+    monkeypatch.setitem(sys.modules, "pyiqa", types.SimpleNamespace(create_metric=create_metric))
+
+
+def test_sr_dev_set_picks_lq_gt_by_size_and_quarantines_wrong_set(tmp_path):
+    from experiments import sr_dev_set
+    src = tmp_path / "DIV2K_V2_val"
+    for img in ("0801", "0802", "0803", "0804"):
+        for k in range(1, 4):
+            n = f"{img}_pch_{k:05d}.png"
+            _png(src / "gt" / n, 32, 10 * k)
+            _png(src / "lq" / n, 8, 10 * k)
+    out = tmp_path / "dev"
+    for n in ("0803_pch_00001.png", "0803_pch_00002.png"):   # the old bug: HR images copied as LR
+        _png(out / "LR" / n, 32)
+        _png(out / "HR" / n, 32)
+    sr_dev_set.main(["--src", str(src), "--out", str(out), "--count", "2"])
+    info = json.load(open(out / "dev_set.json"))
+    assert info["names"] == ["0801_pch_00002.png", "0803_pch_00002.png"]      # 2 different sources, middle patch
+    assert info["lr_size"] == [8, 8] and info["hr_size"] == [32, 32]
+    assert sorted(os.listdir(out / "LR")) == sorted(os.listdir(out / "HR")) == info["names"]
+    bad = [d for d in os.listdir(tmp_path) if d.startswith("dev_bad_")]
+    assert len(bad) == 1 and len(os.listdir(tmp_path / bad[0] / "LR")) == 2      # moved aside, not deleted
+    sr_dev_set.main(["--src", str(src), "--out", str(out), "--count", "2"])     # correct set is kept as is
+    assert len([d for d in os.listdir(tmp_path) if d.startswith("dev_bad_")]) == 1
+
+
+def test_sr_dev_set_rejects_folders_without_x4_pair(tmp_path):
+    from experiments import sr_dev_set
+    _png(tmp_path / "a" / "x.png", 32)
+    _png(tmp_path / "b" / "x.png", 32)
+    with pytest.raises(SystemExit):
+        sr_dev_set.main(["--src", str(tmp_path), "--out", str(tmp_path / "dev"), "--count", "1"])
+
+
+def test_sr_generate_stops_on_hr_sized_lr_before_loading_models(tmp_path):
+    from experiments import sr_generate
+    _png(tmp_path / "LR" / "a.png", 300)
+    with pytest.raises(SystemExit, match="larger than 256"):
+        sr_generate.main(["--mode", "pool", "--lr_dir", str(tmp_path / "LR"), "--out_dir", str(tmp_path / "o")])
+    with pytest.raises(SystemExit, match="no LR images"):
+        sr_generate.main(["--mode", "pool", "--lr_dir", str(tmp_path / "none"), "--out_dir", str(tmp_path / "o")])
+
+
+def test_sr_score_pool_scores_one_image_at_a_time(tmp_path, monkeypatch):
+    _fake_pyiqa(monkeypatch, batch1=("qalign_4bit",))
+    from experiments import sr_score
+    for n in ("a", "b"):
+        _png(tmp_path / "LR" / f"{n}.png", 8)
+        _png(tmp_path / "HR" / f"{n}.png", 32)
+        for k in range(3):
+            _png(tmp_path / "pool" / n / f"{k:02d}.png", 32, 40 * k)
+    sr_score.main(["--mode", "heldout", "--pool_root", str(tmp_path), "--hr_dir", str(tmp_path / "HR"),
+                   "--lr_dir", str(tmp_path / "LR"), "--metrics", "qalign_4bit,psnry", "--device", "cpu"])
+    pm = json.load(open(tmp_path / "pool_metrics.json"))
+    assert len(pm["a"]["qalign_4bit"]) == 3 and len(pm["b"]["psnry"]) == 3 and len(pm["a"]["lr_psnr"]) == 3
+    assert pm["a"]["qalign_4bit"][0] < pm["a"]["qalign_4bit"][2]     # per-candidate values, in file order
+
+
+def test_sr_score_pairs_lr_hr_by_name_or_equal_count():
+    from experiments.sr_score import pair_lr_hr
+    assert pair_lr_hr(["L/b.png", "L/a.png"], ["H/a.png", "H/b.png"]) == {"a": "H/a.png", "b": "H/b.png"}
+    assert pair_lr_hr(["L/x1.png", "L/x2.png"], ["H/y1.png", "H/y2.png"]) == {"x1": "H/y1.png", "x2": "H/y2.png"}
+    assert pair_lr_hr(["L/a.png"], []) == {}
+    with pytest.raises(SystemExit):
+        pair_lr_hr(["L/x1.png", "L/x2.png"], ["H/y1.png"])
+
+
+def test_sr_score_check_mode_reports_every_failing_metric(tmp_path, monkeypatch, capsys):
+    from experiments import sr_score
+    for n in ("a", "b"):
+        _png(tmp_path / "LR" / f"{n}.png", 8)
+        _png(tmp_path / "HR" / f"{n}.png", 32, 100)
+    args = ["--mode", "check", "--hr_dir", str(tmp_path / "HR"), "--lr_dir", str(tmp_path / "LR"), "--device", "cpu"]
+    _fake_pyiqa(monkeypatch, batch1=("qalign_4bit",), fail=("topiq_nr", "dists"))
+    with pytest.raises(SystemExit, match="topiq_nr,dists"):
+        sr_score.main(args)
+    assert "OK   qalign_4bit" in capsys.readouterr().out
+    _fake_pyiqa(monkeypatch, batch1=("qalign_4bit",))
+    sr_score.main(args)
+    assert "all 13 metrics OK" in capsys.readouterr().out
+
+
+def test_choose_sigma_star_follows_preregistered_rule():
+    from experiments.sr_analyze import choose_sigma_star
+    sig = [0.008, 0.016, 0.031]
+    mech = {"kendall_raw_rs": {"rs_0.008": 0.9, "rs_0.016": 0.7, "rs_0.031": 0.6},
+            "hf_bias_spearman": {"rs_0.008": 0.1, "rs_0.016": -0.2, "rs_0.031": 0.4}}
+    r = choose_sigma_star(mech, sig)
+    assert r["sigma_star"] == 0.016 and r["g3_pass"] and not r["per_sigma"]["rs_0.031"]["passes"]
+    mech["kendall_raw_rs"] = {k: 0.3 for k in mech["kendall_raw_rs"]}
+    r = choose_sigma_star(mech, sig)
+    assert r["sigma_star"] == 0.016 and not r["g3_pass"]
+
+
+def test_sr_analyze_hf_bias_for_every_sigma(tmp_path):
+    test_sr_analyze_on_synthetic_pool(tmp_path)
+    res = json.load(open(tmp_path / "sr_analysis.json"))
+    assert set(res["mechanism"]["hf_bias_spearman"]) == {"rs_0.008", "rs_0.016", "rs_0.031"}
+    assert res["sigma_star_rule"]["sigma_star"] in (0.008, 0.016, 0.031)

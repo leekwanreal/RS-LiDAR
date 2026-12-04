@@ -46,11 +46,31 @@ def build_parser():
     p.add_argument("--ram_path", default="preset/models/ram_swin_large_14m.pth")
     p.add_argument("--ram_ft_path", default="preset/models/DAPE.pth")
     p.add_argument("--xformers", action="store_true")
+    p.add_argument("--max_lr_side", type=int, default=256,
+                   help="stop if an LR input is larger (x4 upscaling of an HR-sized image runs out of GPU memory)")
     return p
+
+
+def check_lr_inputs(names, max_lr_side):
+    """Stop early (before loading any model) if there is no input or an input is too large to be an LR image."""
+    from PIL import Image
+    if not names:
+        raise SystemExit("[sr_generate] no LR images found")
+    if max_lr_side > 0:
+        big = []
+        for p in names:
+            with Image.open(p) as im:
+                if max(im.size) > max_lr_side:
+                    big.append(f"{os.path.basename(p)} {im.size}")
+        if big:
+            raise SystemExit(f"[sr_generate] {len(big)} LR inputs larger than {max_lr_side} px (HR images in the LR "
+                             f"folder?): " + ", ".join(big[:5]))
 
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
+    names = sorted(glob.glob(os.path.join(args.lr_dir, "*.png")))[args.start:args.start + args.count]
+    check_lr_inputs(names, args.max_lr_side)
     import torch
     from PIL import Image
 
@@ -60,7 +80,6 @@ def main(argv=None):
     host = SeeSRHost(root, absp(args.seesr_model_path), absp(args.sd_path), absp(args.ram_path),
                      absp(args.ram_ft_path), xformers=args.xformers)
     dev = host.device
-    names = sorted(glob.glob(os.path.join(args.lr_dir, "*.png")))[args.start:args.start + args.count]
     seeds = [int(s) for s in args.seeds.split(",") if s]
     gens = lambda img_i, base, n, off=0: [torch.Generator(device=dev).manual_seed(seed_of(base, img_i, off + k))
                                           for k in range(n)]

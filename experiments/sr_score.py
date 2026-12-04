@@ -9,8 +9,12 @@
 --mode heldout: per-image metrics of every PNG in each --img_dirs folder (or of every pool candidate with
     --pool_root): held-out no-reference IQA (qalign_4bit, maniqa, topiq_nr, musiq, niqe), the guide (clipiqa),
     full-reference metrics against the HR image (psnry, ssim, lpips, dists) and LR consistency (PSNR between the
-    bicubic x1/4 downsampled output and the LR input). LR/HR files are matched by sorted order. Resumable: images
-    already scored are re-opened only for metrics they do not have yet.
+    bicubic x1/4 downsampled output and the LR input). LR/HR files are matched by file name when the two folders
+    hold the same names, otherwise by sorted order (the counts must then agree). Every metric scores one image at a
+    time (pyiqa's Q-Align accepts batch size 1 only). Resumable: images already scored are re-opened only for
+    metrics they do not have yet.
+--mode check: create every metric of --metrics and score two HR images (with their LR), printing OK/FAIL per
+    metric; exits with an error if any metric fails. Run it before long generation jobs.
 
 SR convention (used by SeeSR Table 2): PSNR/SSIM on the BT.601 YCbCr Y channel in [16, 235] ("psnry_ycbcr",
 "ssim_ycbcr"); pyiqa's own "psnry"/"ssim" use the full-range YIQ luminance, which gives exactly 20*log10(255/219)
@@ -34,7 +38,7 @@ def create_metric(pyiqa, name, dev):
 
 def build_parser():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("--mode", required=True, choices=["guide", "heldout"])
+    p.add_argument("--mode", required=True, choices=["guide", "heldout", "check"])
     p.add_argument("--root", default="")
     p.add_argument("--what", default="pool", choices=["pool", "lookahead"])
     p.add_argument("--guide", default="clipiqa")
@@ -56,6 +60,28 @@ def load_pm1(paths, device):
     from PIL import Image
     arr = np.stack([np.asarray(Image.open(p).convert("RGB"), dtype=np.float32) / 255.0 for p in paths])
     return torch.tensor(arr, device=device).permute(0, 3, 1, 2) * 2 - 1
+
+
+def pair_lr_hr(lr, hr):
+    """{LR stem: HR path}: by file name when both folders hold the same names, else by sorted order."""
+    stem = lambda p: os.path.splitext(os.path.basename(p))[0]
+    if not hr:
+        return {}
+    if sorted(map(stem, lr)) == sorted(map(stem, hr)):
+        by = {stem(p): p for p in hr}
+        return {stem(p): by[stem(p)] for p in lr}
+    if len(lr) != len(hr):
+        raise SystemExit(f"[sr_score] {len(lr)} LR and {len(hr)} HR images with different names: cannot pair them")
+    return {stem(a): b for a, b in zip(sorted(lr), sorted(hr))}
+
+
+def metric_values(model, x01, ref01=None):
+    """Per-image scores of a pyiqa metric (one image per call): x01 [n, 3, H, W] in [0, 1] -> list of n floats."""
+    out = []
+    for i in range(x01.shape[0]):
+        v = model(x01[i:i + 1], ref01[i:i + 1]) if ref01 is not None else model(x01[i:i + 1])
+        out.append(float(v.reshape(-1)[0]))
+    return out
 
 
 def _stable_hash(s: str) -> int:
@@ -115,19 +141,47 @@ def main(argv=None):
         return
 
     if not args.lr_dir:
-        raise SystemExit("--lr_dir is required for --mode heldout (outputs are matched to LR/HR by LR file name)")
+        raise SystemExit(f"--lr_dir is required for --mode {args.mode} (outputs are matched to LR/HR by LR file name)")
     metrics = [m for m in args.metrics.split(",") if m]
-    models = {m: create_metric(pyiqa, m, dev) for m in metrics}
     hr = sorted(glob.glob(os.path.join(args.hr_dir, "*.png"))) if args.hr_dir else []
     lr = sorted(glob.glob(os.path.join(args.lr_dir, "*.png"))) if args.lr_dir else []
     lr_names = [os.path.splitext(os.path.basename(p))[0] for p in lr]
+    lr_of = dict(zip(lr_names, lr))
+    hr_of = pair_lr_hr(lr, hr)
+
+    if args.mode == "check":
+        if len(hr) < 2:
+            raise SystemExit("[sr_score] --mode check needs --hr_dir with at least 2 images")
+        files = [hr_of[n] for n in lr_names[:2]]
+        x01 = ((load_pm1(files, dev) + 1) / 2).clamp(0, 1)
+        failed = []
+        for m in metrics:
+            try:
+                model = create_metric(pyiqa, m, dev)
+                with torch.no_grad():
+                    vals = metric_values(model, x01, x01.flip(-1) if m in FR else None)  # flipped ref: finite PSNR
+                assert all(np.isfinite(vals)), f"non-finite scores {vals}"
+                print(f"[check] OK   {m:13s} {['%.4f' % v for v in vals]}", flush=True)
+            except Exception as e:  # report every failing metric, not only the first
+                failed.append(m)
+                print(f"[check] FAIL {m:13s} {type(e).__name__}: {str(e)[:400]}", flush=True)
+            finally:
+                model = None
+                if dev == "cuda":
+                    torch.cuda.empty_cache()
+        if failed:
+            raise SystemExit(f"[sr_score] metrics failed: {','.join(failed)}")
+        print(f"[check] all {len(metrics)} metrics OK", flush=True)
+        return
+
+    models = {m: create_metric(pyiqa, m, dev) for m in metrics}
 
     def todo(have):
         """metrics still missing for one cached entry (lr_psnr counts when --lr_dir is given)."""
         need = [m for m in metrics if not (m in FR and not hr)] + (["lr_psnr"] if lr else [])
         return [m for m in need if m not in have]
 
-    def score_files(files, ref_index, only=None):
+    def score_files(files, name, only=None):
         out = {}
         x = load_pm1(files, dev)
         x01 = ((x + 1) / 2).clamp(0, 1)
@@ -138,12 +192,12 @@ def main(argv=None):
                 if m in FR:
                     if not hr:
                         continue
-                    ref = ((load_pm1([hr[ref_index]] * len(files), dev) + 1) / 2).clamp(0, 1)
-                    out[m] = model(x01, ref).reshape(-1).tolist()
+                    ref = ((load_pm1([hr_of[name]] * len(files), dev) + 1) / 2).clamp(0, 1)
+                    out[m] = metric_values(model, x01, ref)
                 else:
-                    out[m] = model(x01).reshape(-1).tolist()
+                    out[m] = metric_values(model, x01)
             if lr and (only is None or "lr_psnr" in only):
-                lrt = ((load_pm1([lr[ref_index]], dev) + 1) / 2).clamp(0, 1)
+                lrt = ((load_pm1([lr_of[name]], dev) + 1) / 2).clamp(0, 1)
                 down = torch.nn.functional.interpolate(x01, size=lrt.shape[-2:], mode="bicubic", align_corners=False)
                 mse = ((down.clamp(0, 1) - lrt) ** 2).mean(dim=(1, 2, 3))
                 out["lr_psnr"] = (10 * torch.log10(1.0 / mse.clamp_min(1e-10))).tolist()
@@ -158,7 +212,7 @@ def main(argv=None):
                 continue
             files = sorted(glob.glob(os.path.join(d, "*.png")))
             res[name] = {**res.get(name, {}),
-                         **score_files(files, lr_names.index(name), todo(res[name]) if name in res else None)}
+                         **score_files(files, name, todo(res[name]) if name in res else None)}
             with open(fp, "w") as f:
                 json.dump(res, f)
             print(f"[heldout pool] {name}", flush=True)
@@ -171,7 +225,7 @@ def main(argv=None):
             name = os.path.splitext(os.path.basename(p))[0]
             if name not in lr_names or (name in res and not todo(res[name])):
                 continue
-            new = score_files([p], lr_names.index(name), todo(res[name]) if name in res else None)
+            new = score_files([p], name, todo(res[name]) if name in res else None)
             res[name] = {**res.get(name, {}), **{k: v[0] for k, v in new.items()}}
             with open(fp, "w") as f:
                 json.dump(res, f)

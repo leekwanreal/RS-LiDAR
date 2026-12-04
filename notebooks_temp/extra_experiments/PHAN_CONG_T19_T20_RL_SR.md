@@ -221,7 +221,7 @@ Mọi notebook: upload lên Colab, **L4**, **Run all**. Bị ngắt thì Run all
 | Bước | Notebook | Sửa gì | Làm gì | Thời gian (ước) |
 |---|---|---|---|---|
 | **H1** | `S0_SeeSR_Env_Repro_Colab` | — | Dựng môi trường, tải trọng số + dữ liệu (lưu Drive), tái lập SeeSR trên RealSR (**G1**), kiểm CLIPIQA chạy trong môi trường SeeSR (cần cho SMC) | 1–1.5 h (lần đầu thêm thời gian tải ~12 GB) |
-| **H2** | `S1_Pilot_Params_Colab` | Sau khi chạy xong: mục 9, `SIGMA_STAR` và `SCALES` (theo báo cáo, hoặc tác giả gửi giá trị) → chạy lại cell mục 9 và cell báo cáo | 30 ảnh dev: phản ứng IQA với nhiễu; pool 16 → **cổng G2–G5**; LiDAR 3 mức scale trên 10 ảnh | 2–3 h |
+| **H2** | `S1_Pilot_Params_Colab` | Không cần sửa gì: σ\* tự chọn theo luật đăng ký trước, `SCALES` mặc định (tác giả xem báo cáo trước S3). Cell kiểm tra metric chạy trước khi sinh ảnh: có FAIL thì dừng, gửi output | 30 ảnh dev: phản ứng IQA với nhiễu; pool 16 → **cổng G2–G5**; LiDAR 3 mức scale trên 10 ảnh | 2–3 h |
 | ⏸ | — | — | **Gửi `BAO_CAO_SR.md` + `sr_pilot_choice.json`, chờ tác giả khoá pre-registration và báo `SCALE_MAIN`** | — |
 | **H3** | `S2_BoN_Pool_Colab` | — | Best-of-N trên RealSR + DRealSR, mọi quy tắc chọn trên cùng pool | 4–8 h |
 | **H4** | `S3_LiDAR_Colab` | `SCALE_MAIN` (tác giả báo) | Seed 100: SeeSR gốc, ứng viên lookahead, quét 5 scale (RealSR), LiDAR thô + RS-LiDAR ở scale chính trên RealSR và DRealSR | 5–10 h (có thể nhiều phiên; resume) |

@@ -29,6 +29,23 @@ def build_parser():
     return p
 
 
+def choose_sigma_star(mech, sigmas, tau_min=0.5, hf_max=0.3, fallback=0.016):
+    """Pre-registered rule (S_preregistration.json): the largest sigma with Kendall tau(raw, rs) >= tau_min and
+    |Spearman(rs - raw, high-frequency energy)| < hf_max. If no sigma passes, keep `fallback` and mark G3 failed."""
+    import math
+    per, passed = {}, []
+    for sg in sigmas:
+        k = f"rs_{sg:g}"
+        tau, hf = mech.get("kendall_raw_rs", {}).get(k), mech.get("hf_bias_spearman", {}).get(k)
+        ok = (tau is not None and hf is not None and not math.isnan(tau) and not math.isnan(hf)
+              and tau >= tau_min and abs(hf) < hf_max)
+        per[k] = {"kendall_tau": tau, "hf_bias": hf, "passes": bool(ok)}
+        if ok:
+            passed.append(sg)
+    return {"sigma_star": max(passed) if passed else fallback, "g3_pass": bool(passed), "per_sigma": per,
+            "rule": f"largest sigma with tau >= {tau_min} and |hf bias| < {hf_max}; none -> {fallback:g} (G3 fails)"}
+
+
 def hf_energy(path):
     import numpy as np
     from PIL import Image
@@ -92,12 +109,12 @@ def main(argv=None):
             mech["top1_retention_rs"][k] = float(np.mean([np.argmax(s[k]) == np.argmax(s["rs2_" + k[3:]])
                                                           for s in S.values()]))
         kref = f"rs_{args.sigma_ref:g}"
-        hf_rho = []
-        for n, s in S.items():
-            files = [os.path.join(args.root, "pool", n, f) for f in s["files"]]
-            hf = [hf_energy(f) for f in files]
-            hf_rho.append(spearmanr(np.asarray(s[kref]) - np.asarray(s["raw"]), hf)[0])
-        mech["hf_bias_spearman"][kref] = float(np.nanmean(hf_rho))
+        hf = {n: [hf_energy(os.path.join(args.root, "pool", n, f)) for f in s["files"]] for n, s in S.items()}
+        for sg in sigmas:  # every sigma: the pre-registered sigma* rule needs the high-frequency bias of each
+            k = f"rs_{sg:g}"
+            hf_rho = [spearmanr(np.asarray(s[k]) - np.asarray(s["raw"]), hf[n])[0] for n, s in S.items()]
+            mech["hf_bias_spearman"][k] = float(np.nanmean(hf_rho))
+        out["sigma_star_rule"] = choose_sigma_star(mech, sigmas, fallback=args.sigma_ref)
         flipped = [s for s in S.values() if np.argmax(s["raw"]) != np.argmax(s[kref])]
         mech["flip_rate"] = len(flipped) / len(S)
         for key in ["raw"] + [f"rs_{sg:g}" for sg in sigmas]:
@@ -112,7 +129,8 @@ def main(argv=None):
                     indep[m] = float(np.nanmean(np.abs(rhos)))
             mech["abs_spearman_guide_vs_heldout"] = indep
         out["mechanism"] = mech
-        lines += ["", "## Mechanism", "", "```", json.dumps(mech, indent=1), "```"]
+        lines += ["", "## Mechanism", "", "```", json.dumps(mech, indent=1), "```",
+                  "", "## sigma* (pre-registered rule)", "", "```", json.dumps(out["sigma_star_rule"], indent=1), "```"]
 
     arms = {}
     for f in glob.glob(os.path.join(args.root, "**", "*_summary.json"), recursive=True):
