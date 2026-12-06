@@ -209,6 +209,32 @@ def test_sr_score_pool_scores_one_image_at_a_time(tmp_path, monkeypatch):
     assert pm["a"]["qalign_4bit"][0] < pm["a"]["qalign_4bit"][2]     # per-candidate values, in file order
 
 
+def test_sr_score_guide_scores_one_image_at_a_time_with_unchanged_noise(tmp_path, monkeypatch):
+    """Guide mode on 10 candidates (chunks of 8 and 2): every metric gets one image per call (MANIQA on 8 images ran
+    out of memory on an L4), and the smoothed scores equal the batched computation with the same per-chunk noise."""
+    _fake_pyiqa(monkeypatch, batch1=("clipiqa", "musiq", "maniqa"))
+    from PIL import Image
+    from experiments import sr_score
+    from rs_box_smoothing import box_smoothed_scores
+    rng = np.random.default_rng(0)
+    d = tmp_path / "pool" / "img"
+    d.mkdir(parents=True)
+    for k in range(10):
+        Image.fromarray(rng.integers(0, 256, (16, 16, 3), dtype=np.uint8)).save(d / f"{k:02d}.png")
+    sr_score.main(["--mode", "guide", "--root", str(tmp_path), "--what", "pool", "--sigmas", "0.016,0.031",
+                   "--M", "4", "--device", "cpu"])
+    res = json.load(open(tmp_path / "pool_scores" / "img.json"))
+    assert all(len(res[k]) == 10 for k in ("raw", "tta", "blur", "musiq", "maniqa", "rs_0.016", "rs2_0.031"))
+    paths = sorted(str(p) for p in d.glob("*.png"))
+    R = lambda x: torch.full((x.shape[0],), 0.5) + ((x + 1) / 2).clamp(0, 1).mean(dim=(1, 2, 3))   # batched
+    want = []
+    for c in range(0, 10, 8):
+        x = sr_score.load_pm1(paths[c:c + 8], "cpu")
+        gen = torch.Generator().manual_seed((100 * 1_000_003 + sr_score._stable_hash("img") * 7 + c * 13 + 1) % (2 ** 62))
+        want += box_smoothed_scores(x, R, 0.016, 4, -1.0, 1.0, None, gen)[0].tolist()
+    assert np.allclose(res["rs_0.016"], want, atol=1e-6)
+
+
 def test_sr_score_pairs_lr_hr_by_name_or_equal_count():
     from experiments.sr_score import pair_lr_hr
     assert pair_lr_hr(["L/b.png", "L/a.png"], ["H/a.png", "H/b.png"]) == {"a": "H/a.png", "b": "H/b.png"}

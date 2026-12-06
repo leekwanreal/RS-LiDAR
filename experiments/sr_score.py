@@ -5,7 +5,8 @@
     "rs_<sigma>" (M perturbations, pixels in [-1, 1], clipped) plus an independent second draw "rs2_<sigma>"
     (top-1 retention), and the controls at the same number of reward calls: "tta" (mean over the 4 flips),
     "blur" (reward of a Gaussian-blurred image), and raw MUSIQ / MANIQA (for the IQA-ensemble and MUSIQ-guide
-    controls). The LiDAR mode of experiments.sr_generate reads these files (key raw or rs_<sigma>).
+    controls). The LiDAR mode of experiments.sr_generate reads these files (key raw or rs_<sigma>). Every metric
+    scores one image per call; the smoothing noise is drawn per chunk of 8 candidates.
 --mode heldout: per-image metrics of every PNG in each --img_dirs folder (or of every pool candidate with
     --pool_root): held-out no-reference IQA (qalign_4bit, maniqa, topiq_nr, musiq, niqe), the guide (clipiqa),
     full-reference metrics against the HR image (psnry, ssim, lpips, dists) and LR consistency (PSNR between the
@@ -105,7 +106,9 @@ def main(argv=None):
         g = pyiqa.create_metric(args.guide, device=dev, as_loss=False)
         musiq = pyiqa.create_metric("musiq", device=dev, as_loss=False)
         maniqa = pyiqa.create_metric("maniqa", device=dev, as_loss=False)
-        R = lambda x: g(((x + 1) / 2).clamp(0, 1)).reshape(-1).float()
+        # every metric scores one image per call (MANIQA runs 20 crops per image: 8 images at once took 5.6 GB in one
+        # attention product and ran out of memory on an L4); the noise is still drawn for the whole chunk of 8 below
+        R = lambda x: torch.tensor(metric_values(g, ((x + 1) / 2).clamp(0, 1)), device=x.device)
         sigmas = [float(s) for s in args.sigmas.split(",") if s]
         out_dir = os.path.join(args.root, f"{args.what}_scores")
         os.makedirs(out_dir, exist_ok=True)
@@ -127,8 +130,8 @@ def main(argv=None):
                     flips = [x, x.flip(-1), x.flip(-2), x.flip(-1).flip(-2)]
                     cols["tta"] += torch.stack([R(f) for f in flips]).mean(0).tolist()
                     cols["blur"] += R(TF.gaussian_blur(x, kernel_size=5, sigma=1.0)).tolist()
-                    cols["musiq"] += musiq(((x + 1) / 2).clamp(0, 1)).reshape(-1).tolist()
-                    cols["maniqa"] += maniqa(((x + 1) / 2).clamp(0, 1)).reshape(-1).tolist()
+                    cols["musiq"] += metric_values(musiq, ((x + 1) / 2).clamp(0, 1))
+                    cols["maniqa"] += metric_values(maniqa, ((x + 1) / 2).clamp(0, 1))
                     for s in sigmas:
                         for key, salt in ((f"rs_{s:g}", 1), (f"rs2_{s:g}", 2)):
                             gen = torch.Generator(device=dev).manual_seed(

@@ -89,7 +89,8 @@ def main(argv=None):
         import pyiqa
         metric = pyiqa.create_metric(args.guide, device=dev, as_loss=False)
         from rs_box_smoothing import box_smoothed_scores
-        guide = lambda x: metric(((x.float() + 1) / 2).clamp(0, 1)).reshape(-1)
+        from experiments.sr_score import metric_values   # one image per call: SeeSR already holds ~15 GB of the GPU
+        guide = lambda x: torch.tensor(metric_values(metric, ((x.float() + 1) / 2).clamp(0, 1)), device=x.device)
 
     for gi, path in enumerate(names):
         img_i = args.start + gi
