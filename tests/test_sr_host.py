@@ -235,6 +235,43 @@ def test_sr_score_guide_scores_one_image_at_a_time_with_unchanged_noise(tmp_path
     assert np.allclose(res["rs_0.016"], want, atol=1e-6)
 
 
+def test_sr_smoke_scoring_chain_on_one_image(tmp_path, monkeypatch):
+    """The scoring/analysis commands of the S1 smoke cell on one image with 4 candidates (generation replaced by
+    random PNGs): guide (pool, lookahead), held-out (pool, image folders of base/LiDAR/SMC) and the analysis."""
+    _fake_pyiqa(monkeypatch, batch1=("qalign_4bit", "maniqa", "maniqa-pipal", "topiq_nr", "musiq", "niqe", "clipiqa"))
+    from PIL import Image
+    from experiments import sr_analyze, sr_score
+    rng = np.random.default_rng(1)
+    root = tmp_path / "dev30"
+    rand = lambda p, s: (p.parent.mkdir(parents=True, exist_ok=True),
+                         Image.fromarray(rng.integers(0, 256, (s, s, 3), dtype=np.uint8)).save(p))
+    rand(root / "LR" / "0801_pch_00015.png", 8)
+    rand(root / "HR" / "0801_pch_00015.png", 32)
+    for what in ("pool", "lookahead"):
+        for k in range(4):
+            rand(root / what / "0801_pch_00015" / f"{k:02d}.png", 32)
+    for d in ("base/seed100", "lidar_rs_0.016_sc3_seed100", "smc_rs_0.016_lfk10_seed100"):
+        rand(root / d / "0801_pch_00015.png", 32)
+    io = ["--hr_dir", str(root / "HR"), "--lr_dir", str(root / "LR"), "--device", "cpu"]
+    for what in ("pool", "lookahead"):
+        sr_score.main(["--mode", "guide", "--root", str(root), "--what", what, "--sigmas", "0.016", "--M", "2",
+                       "--device", "cpu"])
+    sr_score.main(["--mode", "heldout", "--pool_root", str(root)] + io)
+    sr_analyze.main(["--root", str(root), "--sigmas", "0.016", "--sigma_ref", "0.016"])
+    dirs = [str(root / d) for d in ("base/seed100", "lidar_rs_0.016_sc3_seed100", "smc_rs_0.016_lfk10_seed100")]
+    sr_score.main(["--mode", "heldout", "--img_dirs", ",".join(dirs)] + io)
+    sr_analyze.main(["--root", str(root), "--sigmas", "0.016", "--sigma_ref", "0.016"])
+    an = json.load(open(root / "sr_analysis.json"))
+    assert len(json.load(open(root / "lookahead_scores" / "0801_pch_00015.json"))["rs_0.016"]) == 4
+    assert "sigma_star" in an["sigma_star_rule"] and len(an["arms"]) == 3
+    rule = an["sigma_star_rule"]                       # S1 cell 9, then the report cell of every S notebook
+    json.dump(dict(sigma_star=rule["sigma_star"], sigma_rule=rule, scales="0,3,6,12.5,25",
+                   mechanism=an.get("mechanism", {}), bon=an.get("best_of_n")), open(tmp_path / "sr_pilot_choice.json", "w"))
+    from experiments import ext_report
+    ext_report.main(["--exp", "sr", "--root", str(tmp_path)])
+    assert "sr_pilot_choice.json" in open(tmp_path / "BAO_CAO_SR.md", encoding="utf-8").read()
+
+
 def test_sr_score_pairs_lr_hr_by_name_or_equal_count():
     from experiments.sr_score import pair_lr_hr
     assert pair_lr_hr(["L/b.png", "L/a.png"], ["H/a.png", "H/b.png"]) == {"a": "H/a.png", "b": "H/b.png"}

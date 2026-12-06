@@ -1,9 +1,12 @@
 """CLI compatibility: every flag passed by the experiment notebooks must still be accepted.
 
-Each entrypoint is invoked with `--help` from the repository root and its help text must list
+Each entrypoint is run as `__main__` with `--help` from the repository root and its help text must list
 all flags the notebooks use (Table 2, Table 8, FLUX, Phase-2 steps, benchmark, Lipschitz,
-landscape, adversarial/threshold and weakness notebooks).
+landscape, adversarial/threshold and weakness notebooks). All entrypoints run in ONE child process
+(runpy), so torch / diffusers / transformers are imported once instead of once per entrypoint
+(about 30 s each before, 285 s for this test).
 """
+import json
 import os
 import subprocess
 import sys
@@ -71,18 +74,43 @@ NOTEBOOK_FLAGS = {
 }
 
 
-def _help_text(entry):
-    cmd = [sys.executable, entry, "--help"] if entry.endswith(".py") else [sys.executable, "-m", entry, "--help"]
+_RUNNER = r"""
+import contextlib, io, json, runpy, sys
+out = {}
+for entry in json.loads(sys.argv[1]):
+    buf, code = io.StringIO(), 0
+    sys.argv = [entry, "--help"]
+    try:
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            if entry.endswith(".py"):
+                runpy.run_path(entry, run_name="__main__")
+            else:
+                runpy.run_module(entry, run_name="__main__", alter_sys=True)
+    except SystemExit as e:
+        code = 0 if e.code is None else (e.code if isinstance(e.code, int) else 1)
+    except BaseException as e:
+        code, _ = 1, buf.write(repr(e))
+    out[entry] = [code, buf.getvalue()]
+sys.stdout.write("<<HELP_JSON>>" + json.dumps(out))
+"""
+
+
+def _help_texts(entries):
+    """{entry: (exit code, help text)} of `<entry> --help`, all entries run in one child process."""
     env = dict(os.environ, PYTHONIOENCODING="utf-8", COLUMNS="400")
-    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", env=env, timeout=600)
-    return proc.returncode, proc.stdout + proc.stderr
+    proc = subprocess.run([sys.executable, "-c", _RUNNER, json.dumps(list(entries))], cwd=ROOT, capture_output=True,
+                          text=True, encoding="utf-8", env=env, timeout=900)
+    if "<<HELP_JSON>>" not in proc.stdout:
+        raise AssertionError("help runner failed:\n" + (proc.stdout + proc.stderr)[-3000:])
+    return {k: tuple(v) for k, v in json.loads(proc.stdout.split("<<HELP_JSON>>")[-1]).items()}
 
 
 class TestNotebookCliCompat(unittest.TestCase):
     def test_entrypoints_accept_notebook_flags(self):
+        helps = _help_texts(NOTEBOOK_FLAGS)
         for entry, flags in NOTEBOOK_FLAGS.items():
             with self.subTest(entry=entry):
-                code, text = _help_text(entry)
+                code, text = helps[entry]
                 self.assertEqual(code, 0, f"{entry} --help failed:\n{text[-2000:]}")
                 missing = [f for f in flags if f not in text.split()
                            and not any(tok.startswith(f + ",") or tok.startswith(f + "=") for tok in text.split())]

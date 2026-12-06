@@ -193,7 +193,10 @@ class SeeSRHost:
 
     @torch.no_grad()
     def decode_latents(self, lat):
-        image = self.pipe.vae.decode(lat / self.pipe.vae.config.scaling_factor, return_dict=False)[0]
+        # SeeSR latents are fp32 (the LR start encodes with latent_dist.sample(), whose exp runs in fp32 under
+        # autocast) while the VAE is fp16: decode under autocast, exactly as the pipeline decodes its own output.
+        with torch.autocast("cuda", enabled=str(lat.device).startswith("cuda")):
+            image = self.pipe.vae.decode(lat / self.pipe.vae.config.scaling_factor, return_dict=False)[0]
         return self.pipe.image_processor.postprocess(image, output_type="pil")
 
 
