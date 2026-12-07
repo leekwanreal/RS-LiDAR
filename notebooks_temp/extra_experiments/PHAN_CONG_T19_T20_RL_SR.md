@@ -74,8 +74,8 @@ Mọi notebook: upload lên Colab, **L4**, **Run all**. Bị ngắt thì Run all
 | **Q2** | `R1_TrainDV_Colab` | (mặc định) `TASK = "kitchen-partial-v0"`, `SEED = 100` | Train DV: planner + critic V + inverse dynamics | 4–8 h |
 | **Q3** | `R2_Pilot_Params_Colab` | — | Pilot trên episode dev: điểm theo N, state bank, chọn σ\* và loại nhiễu (độc lập / trơn), λ/scale LiDAR, λ_FK SMC. **Cổng 15/12** | vài giờ (thêm 5 cấu hình nhiễu trơn ở N = 500) |
 | ⏸ | — | — | **Gửi `BAO_CAO_RL.md` + `pilot_choice_*.json`, chờ tác giả khoá pre-registration** | — |
-| **Q4** | `R1_TrainDV_Colab` | `TRAIN_MAIN = False`, `TRAIN_EXTRA_CRITICS = True`, `NOISE_AUG_SIGMA = σ*` (lấy trong báo cáo) | Train 5 critic phụ (4 ensemble + 1 có nhiễu) cho các đối chứng | ~5 × 30–60 phút |
-| **Q5** | `R3_StateBank_Colab` rồi `R4_FullEval_Colab` | `TASK`, `SEED = 100` | R3: cơ chế trên 2000 trạng thái. R4: mọi phương pháp trên episode test | R3 ~1 h; R4 theo số đo ở Q1 |
+| **Q4** | `R1_TrainDV_Colab` | `TRAIN_MAIN = False`, `TRAIN_EXTRA_CRITICS = True` (σ\* tự lấy từ `pilot_choice` cùng stride) | Train 5 critic phụ (4 ensemble + 1 có nhiễu) cho các đối chứng | ~5 × 30–60 phút |
+| **Q5** | `R3_StateBank_Colab` rồi `R4_FullEval_Colab` | `TASK`, `SEED = 100`; R4 thêm `PART` (`"A"` và `"B"` ở 2 phiên song song, hoặc `"all"`) | R3: cơ chế trên ≤ ~560 trạng thái (20 episode dev). R4: mọi phương pháp trên episode test; phần A (MCSS theo N, RS M = 1, softmax) chạy được trước Q4 | R3 15–60 phút; R4 mỗi phần ~17 h T4 |
 | **Q6** | lặp Q2 → Q4 → Q5 | `kitchen-mixed-v0` (`SEED = 100`) | Đủ seed 100 của cả 2 task | |
 | **Q7** | `R5_Analyze_Colab` | — | Tổng hợp mọi task-seed đã có, nén lưu trữ | CPU, vài phút |
 
@@ -95,9 +95,9 @@ Nếu cổng 15/12 chọn biến thể stride 1 (xem bảng 📊): đặt `STRID
 | `R0_smoke.json` | Số chiều, thời gian lập kế hoạch theo N |
 | `runs/<task>/stride<m>/seed<k>/` | Checkpoint DV (`planner_ckpt_*.pt`, `critic_ckpt_200000.pt`, `policy_ckpt_*.pt`, `critic_s*_ckpt_200000.pt`) |
 | `pilot_choice_<task>_stride<m>.json` | Kết quả pilot và tham số đã chọn (σ\*, λ, scale, λ_FK) |
-| `bank/<task>/seed<k>/bank_summary.json` | Cơ chế: flip rate, lead của A dưới nhiễu, Kendall τ |
-| `eval/<task>/seed<k>/<phương pháp>.jsonl` + `.summary.json` | Từng episode và trung bình: điểm, tỉ lệ có điểm, V của kế hoạch được chọn, độ lệch thực thi |
-| `summary_<task>.md/.json` | Tổng hợp theo task (R5) |
+| `bank/<task>/stride<m>/seed<k>/bank_summary.json` | Cơ chế: flip rate, lead của A dưới nhiễu, Kendall τ |
+| `eval/<task>/stride<m>/seed<k>/<phương pháp>.jsonl` + `.summary.json` | Từng episode và trung bình: điểm, tỉ lệ có điểm, V của kế hoạch được chọn, độ lệch thực thi |
+| `summary_<task>_stride<m>.md/.json` | Tổng hợp theo task và stride (R5) |
 | `BAO_CAO_RL.md` | Tất cả những thứ trên, giải thích bằng tiếng Việt |
 
 Tên phương pháp đọc thế nào (báo cáo có cột "nghĩa"): `mcss_raw_N500` = chọn argmax V thô trong 500 kế hoạch; `mcss_rs_N500_s0.2_M4` = chọn argmax V̄σ (σ = 0.2, M = 4); `mcss_ens_mean_N500` / `mcss_lcb_N500_k1` = trung bình / LCB của 5 critic; `mcss_noisecritic_N500` = critic train có nhiễu; `softmax_raw_N500_lam…` = bốc ngẫu nhiên theo softmax(λV); `lidar_raw_…` / `lidar_rs_…` = LiDAR / RS-LiDAR; `smc_raw_N8_…` / `smc_rs_N8_…` = SMC / RS-SMC.
@@ -130,7 +130,7 @@ Tên phương pháp đọc thế nào (báo cáo có cột "nghĩa"): `mcss_raw_
 | ⚠️ Cổng 1 KHÔNG ĐẠT (điểm không giảm theo N) | DV gốc (stride 4) không bị lừa; bài trước chỉ ghi nhận suy giảm ở biến thể stride 1 | Chạy R1 với `STRIDE_OVERRIDE = 1` (kitchen-partial seed 100), rồi R2 với `STRIDE_OVERRIDE = 1`. Báo cả hai setting trong phụ lục |
 | ⚠️ Cổng 1 ĐẠT nhưng cổng 3 KHÔNG ĐẠT | Có lỗi nhưng V̄σ không sửa được ở σ đã thử | Báo nhóm trước khi chạy tiếp; xem bảng σ (có thể cần σ lớn hơn) |
 | ⚠️ Cổng 2 KHÔNG ĐẠT | Lỗi không do điểm ảo (A không mất lợi thế dưới nhiễu) | Báo nhóm; phần cơ chế không dùng được trong bài |
-| ❌ Cả stride 1 cũng không suy giảm | RL không có lỗi để sửa | Dừng T19, báo nhóm; bài dùng T20 là thí nghiệm ngoài text-to-image |
+| ⚠️ Cả stride 1 cũng không suy giảm | Không thấy critic hack theo N; nhưng chỉ tiêu chính (so ở cùng N = 500) vẫn đo được | **Tác giả 7/12: tiếp tục** với stride 1, seed 100 trước (V̄σ\* 82.5 vs V 75.0 ở N = 500 trên dev); báo trung thực là không thấy suy giảm theo N |
 | ❌ Điểm N = 150 dưới 50 | Tái lập DV hỏng | Dừng, gửi log train và báo cáo |
 | ✅ R4: V̄σ > V ở N = 500, đối chứng không vượt | Kết quả chính | Gửi báo cáo sau Q7; số vào bảng RL của bài |
 

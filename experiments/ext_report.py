@@ -81,8 +81,26 @@ def _mean(vals):
     return sum(v) / len(v) if v else None
 
 
+def _best_raw_n(task_dir):
+    """Pre-registered control 'argmax V at the best N (chosen on test)': per seed the best mcss_raw_N* score, mean over
+    seeds -> (score, [best N per seed]) or None."""
+    import re
+    best = []
+    for sd in sorted(d for d in glob.glob(os.path.join(task_dir, "seed*")) if os.path.isdir(d)):
+        c = {}
+        for f in glob.glob(os.path.join(sd, "mcss_raw_N*.summary.json")):
+            s = _load(f) or {}
+            m = re.fullmatch(r"mcss_raw_N(\d+)", s.get("arm", ""))
+            if m and isinstance(s.get("mean_score"), (int, float)):
+                c[int(m.group(1))] = s["mean_score"]
+        if len(c) > 1:
+            n = max(sorted(c), key=c.get)
+            best.append((c[n], n))
+    return (_mean([b[0] for b in best]), [b[1] for b in best]) if best else None
+
+
 def _avg_by_tag(task_dir):
-    """arm tag -> mean over the training seeds of eval/<task>/seed*/<tag>.summary.json (score, V chọn, lệch)."""
+    """arm tag -> mean over the training seeds of eval/<task>/stride<m>/seed*/<tag>.summary.json (score, V chọn, lệch)."""
     acc = {}
     for sd in sorted(d for d in glob.glob(os.path.join(task_dir, "seed*")) if os.path.isdir(d)):
         for f in glob.glob(os.path.join(sd, "*.summary.json")):
@@ -136,7 +154,14 @@ def rl_compare(task_dir):
     if pairs:
         L += _table(["cách dùng reward", "baseline (V)", "của mình (V̄σ)", "hiệu"], pairs) + [""]
     ref = rs.get(500)
+    bn = _best_raw_n(task_dir)
+    best_lab = None
+    if bn:
+        A["_best_raw_N"] = dict(score=bn[0])
+        best_lab = (f"argmax V ở N tốt nhất, chọn trên test (nghiêng về baseline; N = "
+                    f"{', '.join(str(n) for n in bn[1])})")
     ctl = [("argmax V", raw.get(500)), ("argmax V̄σ, M = 4 (của mình)", ref),
+           (best_lab, "_best_raw_N" if bn else None),
            ("V̄σ với M = 1 (chỉ nhiễu, không lấy trung bình)", _first(A, "mcss_rs_N500_", exclude=("_M4",))),
            ("bốc theo softmax(λV)", _first(A, "softmax_raw_N500")), ("trung bình 5 critic", _first(A, "mcss_ens_mean_N500")),
            ("LCB 5 critic", _first(A, "mcss_lcb_N500")), ("critic train có nhiễu", _first(A, "mcss_noisecritic_N500"))]
@@ -285,14 +310,14 @@ def rl_report(root):
         L += [""]
 
     L += ["## 5. R4 — đánh giá (episode test)", ""]
-    tasks = sorted(d for d in glob.glob(os.path.join(root, "eval", "*")) if os.path.isdir(d))
+    tasks = sorted(d for d in glob.glob(os.path.join(root, "eval", "*", "stride*")) if os.path.isdir(d))
     if not tasks:
         L += ["Chưa có kết quả đánh giá.", ""]
-    for td_ in tasks:
-        task = os.path.basename(td_)
-        L += [f"### {task}", ""]
+    for td_ in tasks:   # eval/<task>/stride<m>: seeds of one (task, stride) are pooled, strides never mixed
+        task, st = os.path.basename(os.path.dirname(td_)), os.path.basename(td_)
+        L += [f"### {task} · stride {st[len('stride'):]}", ""]
         L += rl_compare(td_)
-        summ = _load(os.path.join(root, f"summary_{task}.json"))
+        summ = _load(os.path.join(root, f"summary_{task}_{st}.json"))
         if summ:
             L += ["**Gộp theo seed train (R5).** Điểm trung bình của từng seed, rồi mean ± std qua các seed.", ""]
             rows = []

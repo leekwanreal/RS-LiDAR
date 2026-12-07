@@ -38,9 +38,9 @@ def test_rl_report(tmp_path):
         corr_len_star=0.0, sigma_star=0.2, lidar_grid={"(10, 0.1)": 50, "(100, 0.3)": 60},
         lam_lidar=100, scale_lidar=0.3, smc_grid={"1": 40, "10": 55}, lam_fk=10, bank=bank))
     _w(f"{root}/pilot/kitchen-partial-v0/stride4/seed100/bank/bank_summary.json", bank)
-    _w(f"{root}/eval/kitchen-partial-v0/seed100/mcss_raw_N500.summary.json", dict(
+    _w(f"{root}/eval/kitchen-partial-v0/stride4/seed100/mcss_raw_N500.summary.json", dict(
         arm="mcss_raw_N500", n=100, mean_score=50.0, success_rate=0.8, mean_selected_value=0.3, mean_exec_dev=0.4))
-    _w(f"{root}/summary_kitchen-partial-v0.json", {"arms": {"mcss_raw_N500": {
+    _w(f"{root}/summary_kitchen-partial-v0_stride4.json", {"arms": {"mcss_raw_N500": {
         "per_seed": [{"score": 50.0}, {"score": 52.0}], "mean": 51.0, "std": 1.4, "n_seeds": 2}},
         "pairs": {"mcss_raw_N500:mcss_rs_N500_s0.2_M4": {"per_seed_diff": [5.0, 3.0], "mean": 4.0,
                                                          "seeds_b_better": 2, "n_seeds": 2}}})
@@ -52,11 +52,12 @@ def test_rl_report(tmp_path):
     assert "nhiễu trơn (ℓ = 3)" in md and "loại nhiễu: **độc lập**" in md
     assert "mốc: argmax V thô, N = 500 | 50.0 | 50.0" in md
     assert "51.0 ± 1.4" in md and "2/2" in md
+    assert "### kitchen-partial-v0 · stride 4" in md
 
 
 def test_rl_compare_tables(tmp_path):
     root = str(tmp_path)
-    ev = f"{root}/eval/kitchen-partial-v0"
+    ev = f"{root}/eval/kitchen-partial-v0/stride1"
     arms = {"mcss_raw_N5": 60, "mcss_raw_N500": 50, "mcss_rs_N5_s0.2_M4": 61, "mcss_rs_N500_s0.2_M4": 70,
             "mcss_rs_N500_s0.2_M1": 52, "softmax_raw_N500_lam100": 55, "mcss_ens_mean_N500": 58,
             "lidar_raw_N1_K150_lam100_sc0.3_te0.2": 62, "lidar_rs_N1_K150_lam100_sc0.3_te0.2_s0.2_M4": 66,
@@ -72,8 +73,23 @@ def test_rl_compare_tables(tmp_path):
     assert "+0.400 / +0.200" in md and "0.500 / 0.300" in md
     assert "| Lái (LiDAR) | 63.0" in md and "| +4.0 |" in md and "| +2.0 |" in md
     assert "V̄σ với M = 1" in md and "-18.0" in md and "trung bình 5 critic" in md
+    # pre-registered control: argmax V at the best N per seed, chosen on test (N = 5 in both seeds: 60, 62 -> 61)
+    assert "| argmax V ở N tốt nhất, chọn trên test (nghiêng về baseline; N = 5, 5) | 61.0 | -10.0 |" in md
     ext_report.main(["--exp", "rl", "--root", root])
-    assert "So sánh trực tiếp V và V̄σ" in open(f"{root}/BAO_CAO_RL.md", encoding="utf-8").read()
+    rep = open(f"{root}/BAO_CAO_RL.md", encoding="utf-8").read()
+    assert "So sánh trực tiếp V và V̄σ" in rep and "### kitchen-partial-v0 · stride 1" in rep
+
+
+def test_rl_report_keeps_strides_apart(tmp_path):
+    root = str(tmp_path)
+    for st, sc in (("stride1", 80.0), ("stride4", 100.0)):
+        _w(f"{root}/eval/kitchen-partial-v0/{st}/seed100/mcss_raw_N500.summary.json",
+           dict(arm="mcss_raw_N500", n=100, mean_score=sc))
+    ext_report.main(["--exp", "rl", "--root", root])
+    md = open(f"{root}/BAO_CAO_RL.md", encoding="utf-8").read()
+    s1, s4 = md.index("· stride 1"), md.index("· stride 4")
+    assert "trung bình 1 seed" in md[s1:s4] and "80.0" in md[s1:s4] and "100.0" not in md[s1:s4]
+    assert "100.0" in md[s4:]
 
 
 def test_sr_report(tmp_path):
