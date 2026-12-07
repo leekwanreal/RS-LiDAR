@@ -54,11 +54,13 @@ def _rng_state():
 def _set_rng_state(st):
     import numpy as np
     import torch
-    torch.set_rng_state(st["torch"])
+    # The resume file is read with torch.load(map_location=<cuda>), which moves these ByteTensors to the GPU, while
+    # the RNG setters only accept CPU ByteTensors.
+    torch.set_rng_state(st["torch"].cpu())
     np.random.set_state(st["numpy"])
     random.setstate(st["random"])
     if "cuda" in st and torch.cuda.is_available():
-        torch.cuda.set_rng_state_all(st["cuda"])
+        torch.cuda.set_rng_state_all([s.cpu() for s in st["cuda"]])
 
 
 def _atomic_save(obj, path):
