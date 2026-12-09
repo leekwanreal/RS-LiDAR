@@ -51,7 +51,7 @@ def test_rl_report(tmp_path):
     assert md.count("**ĐẠT**") == 3                       # gates 1, 2, 3 (64 - 50 >= 10)
     assert "nhiễu trơn (ℓ = 3)" in md and "loại nhiễu: **độc lập**" in md
     assert "mốc: argmax V thô, N = 500 | 50.0 | 50.0" in md
-    assert "51.0 ± 1.4" in md and "2/2" in md
+    assert "| 50.0 / 52.0 | 51.0 |" in md and "2/2" in md and "±" not in md    # R5: per-seed scores and mean, no std
     assert "### kitchen-partial-v0 · stride 4" in md
 
 
@@ -88,8 +88,37 @@ def test_rl_report_keeps_strides_apart(tmp_path):
     ext_report.main(["--exp", "rl", "--root", root])
     md = open(f"{root}/BAO_CAO_RL.md", encoding="utf-8").read()
     s1, s4 = md.index("· stride 1"), md.index("· stride 4")
-    assert "trung bình 1 seed" in md[s1:s4] and "80.0" in md[s1:s4] and "100.0" not in md[s1:s4]
+    assert "#### seed100" in md[s1:s4] and "80.0" in md[s1:s4] and "100.0" not in md[s1:s4]
     assert "100.0" in md[s4:]
+
+
+def test_rl_seed_table_with_core_seeds(tmp_path):
+    """Seed 100 has every arm; seeds 50 and 150 only the six main arms (PART = "core")."""
+    root = str(tmp_path)
+    ev = f"{root}/eval/kitchen-partial-v0/stride1"
+    full = {"mcss_raw_N10": 80.8, "mcss_raw_N500": 69.2, "mcss_rs_N10_s0.05_M4": 81.8, "mcss_rs_N500_s0.05_M4": 71.5,
+            "mcss_rs_N500_s0.05_M1": 70.0, "lidar_raw_N1_K150_lam1000_sc1_te0.2": 60.0,
+            "lidar_rs_N1_K150_lam1000_sc1_te0.2_s0.05_M4": 64.0, "smc_raw_N8_lfk100": 50.0, "smc_rs_N8_s0.05_M4_lfk100": 55.0}
+    core = ("mcss_raw_N500", "mcss_rs_N500_s0.05_M4", "lidar_raw_N1_K150_lam1000_sc1_te0.2",
+            "lidar_rs_N1_K150_lam1000_sc1_te0.2_s0.05_M4", "smc_raw_N8_lfk100", "smc_rs_N8_s0.05_M4_lfk100")
+    for seed, tags, shift in (("seed100", full, 0.0), ("seed50", core, 2.0), ("seed150", core[:4], -2.0)):
+        for tag in tags:
+            _w(f"{ev}/{seed}/{tag}.summary.json", dict(arm=tag, n=100, mean_score=full[tag] + shift))
+    md = "\n".join(ext_report.rl_seed_table(ev))
+    assert "| cặp | seed 50 | seed 100 | seed 150 | trung bình |" in md
+    # MCSS: seeds 71.2/73.5, 69.2/71.5, 67.2/69.5 -> mean 69.2 / 71.5 / +2.3 (rounded from 2.3)
+    assert "| MCSS N = 500: V / V̄σ / hiệu | 71.2 / 73.5 / +2.3 | 69.2 / 71.5 / +2.3 | 67.2 / 69.5 / +2.3 | 69.2 / 71.5 / +2.3 |" in md
+    # SMC is missing in seed 150: the mean uses the 2 seeds that have both arms
+    assert "| SMC: thô / RS / hiệu | 52.0 / 57.0 / +5.0 | 50.0 / 55.0 / +5.0 | – | 51.0 / 56.0 / +5.0 (2 seed) |" in md
+    ext_report.main(["--exp", "rl", "--root", root])
+    rep = open(f"{root}/BAO_CAO_RL.md", encoding="utf-8").read()
+    assert "±" not in rep
+    assert rep.index("Bảng chính (từng seed)") < rep.index("#### seed50") < rep.index("#### seed100") < rep.index("#### seed150")
+    s100 = rep[rep.index("#### seed100"):rep.index("#### seed150")]
+    assert "| argmax V ở N tốt nhất, chọn trên test (nghiêng về baseline; N = 10) | 80.8 | +9.3 |" in s100
+    assert "| argmax V̄σ ở N tốt nhất, chọn trên test (N = 10) | 81.8 | +10.3 |" in s100
+    s50 = rep[rep.index("#### seed50"):rep.index("#### seed100")]
+    assert "(seed50;" in s50 and "Đối chứng ở N = 500" not in s50 and "N tốt nhất" not in s50
 
 
 def test_sr_report(tmp_path):

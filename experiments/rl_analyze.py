@@ -40,10 +40,10 @@ def main(argv=None):
     table = {}
     for tag in tags:
         seeds = []
-        for arms in per_seed:
+        for d, arms in zip(dirs, per_seed):
             if tag in arms:
                 rs = list(arms[tag].values())
-                seeds.append(dict(n=len(rs), score=float(np.mean([r["score"] for r in rs])),
+                seeds.append(dict(seed=os.path.basename(d.rstrip("/\\")), n=len(rs), score=float(np.mean([r["score"] for r in rs])),
                                   success=float(np.mean([r["success"] for r in rs])),
                                   value=float(np.nanmean([r["mean_selected_value"] if r["mean_selected_value"] is not None
                                                           else np.nan for r in rs])),
@@ -55,13 +55,14 @@ def main(argv=None):
     pairs = {}
     for pr in [p for p in args.pairs.split(",") if p]:
         a, b = pr.split(":")
-        diffs = []
-        for arms in per_seed:
+        diffs, dseeds = [], []
+        for d, arms in zip(dirs, per_seed):
             if a in arms and b in arms:
                 common = sorted(set(arms[a]) & set(arms[b]))
                 if common:
                     diffs.append(float(np.mean([arms[b][e]["score"] - arms[a][e]["score"] for e in common])))
-        pairs[pr] = dict(per_seed_diff=diffs, mean=float(np.mean(diffs)) if diffs else None,
+                    dseeds.append(os.path.basename(d.rstrip("/\\")))
+        pairs[pr] = dict(per_seed_diff=diffs, diff_seeds=dseeds, mean=float(np.mean(diffs)) if diffs else None,
                          seeds_b_better=int(sum(d > 0 for d in diffs)), n_seeds=len(diffs))
     out = {"arms": table, "pairs": pairs, "eval_dirs": dirs}
     with open(args.out + ".json", "w") as f:

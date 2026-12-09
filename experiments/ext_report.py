@@ -81,17 +81,27 @@ def _mean(vals):
     return sum(v) / len(v) if v else None
 
 
-def _best_raw_n(task_dir):
-    """Pre-registered control 'argmax V at the best N (chosen on test)': per seed the best mcss_raw_N* score, mean over
-    seeds -> (score, [best N per seed]) or None."""
+def _seed_dirs(task_dir, seed=None):
+    """seed<k> dirs of eval/<task>/stride<m>, sorted by k (seed50, seed100, seed150); only <seed> if given."""
+    ds = [d for d in glob.glob(os.path.join(task_dir, "seed*")) if os.path.isdir(d)]
+    if seed is not None:
+        ds = [d for d in ds if os.path.basename(d) == seed]
+    num = lambda d: os.path.basename(d)[len("seed"):]
+    return sorted(ds, key=lambda d: (int(num(d)) if num(d).isdigit() else 10 ** 9, d))
+
+
+def _best_raw_n(task_dir, seed=None, rs=False):
+    """Pre-registered control 'argmax V at the best N (chosen on test)' (rs=True: the same for argmax V̄σ, M = 4): per
+    seed with at least two N the best score over N, mean over seeds -> (score, [best N per seed]) or None."""
     import re
+    pat, pre = (r"mcss_rs_N(\d+)_s[\d.]+_M4(_c[\d.]+)?", "mcss_rs_N") if rs else (r"mcss_raw_N(\d+)", "mcss_raw_N")
     best = []
-    for sd in sorted(d for d in glob.glob(os.path.join(task_dir, "seed*")) if os.path.isdir(d)):
+    for sd in _seed_dirs(task_dir, seed):
         c = {}
-        for f in glob.glob(os.path.join(sd, "mcss_raw_N*.summary.json")):
+        for f in sorted(glob.glob(os.path.join(sd, pre + "*.summary.json"))):
             s = _load(f) or {}
-            m = re.fullmatch(r"mcss_raw_N(\d+)", s.get("arm", ""))
-            if m and isinstance(s.get("mean_score"), (int, float)):
+            m = re.fullmatch(pat, s.get("arm", ""))
+            if m and isinstance(s.get("mean_score"), (int, float)) and int(m.group(1)) not in c:
                 c[int(m.group(1))] = s["mean_score"]
         if len(c) > 1:
             n = max(sorted(c), key=c.get)
@@ -99,10 +109,11 @@ def _best_raw_n(task_dir):
     return (_mean([b[0] for b in best]), [b[1] for b in best]) if best else None
 
 
-def _avg_by_tag(task_dir):
-    """arm tag -> mean over the training seeds of eval/<task>/stride<m>/seed*/<tag>.summary.json (score, V chọn, lệch)."""
+def _avg_by_tag(task_dir, seed=None):
+    """arm tag -> mean over the training seeds of eval/<task>/stride<m>/seed*/<tag>.summary.json (score, V chọn, lệch);
+    only seed<k> = <seed> if given."""
     acc = {}
-    for sd in sorted(d for d in glob.glob(os.path.join(task_dir, "seed*")) if os.path.isdir(d)):
+    for sd in _seed_dirs(task_dir, seed):
         for f in glob.glob(os.path.join(sd, "*.summary.json")):
             s = _load(f) or {}
             if s.get("arm"):
@@ -116,13 +127,15 @@ def _first(tags, prefix, exclude=()):
     return c[0] if c else None
 
 
-def rl_compare(task_dir):
-    """Side-by-side tables for one task: argmax V vs argmax V̄σ by N, LiDAR / SMC pairs, controls at N = 500."""
+def rl_compare(task_dir, seed=None):
+    """Side-by-side tables for one task: argmax V vs argmax V̄σ by N, LiDAR / SMC pairs, controls at N = 500 (one
+    training seed if <seed> = 'seed<k>' is given, else the mean over the seeds)."""
     import re
-    A = _avg_by_tag(task_dir)
+    A = _avg_by_tag(task_dir, seed)
     if not A:
         return []
     n_seeds = max(v["n"] for v in A.values())
+    src = f"{seed}" if seed else f"trung bình {n_seeds} seed train có sẵn"
     raw = {int(m.group(1)): t for t in A for m in [re.fullmatch(r"mcss_raw_N(\d+)", t)] if m}
     rs, sig = {}, ""
     for t in sorted(A):
@@ -130,7 +143,7 @@ def rl_compare(task_dir):
         if m and int(m.group(1)) not in rs:
             rs[int(m.group(1))] = t
             sig = f"σ = {m.group(2)}, M = 4" + (f", nhiễu trơn ℓ = {m.group(4)}" if m.group(4) else "")
-    L = [f"**So sánh trực tiếp V và V̄σ** (trung bình {n_seeds} seed train có sẵn; điểm D4RL × 100, cao là tốt).", ""]
+    L = [f"**So sánh trực tiếp V và V̄σ** ({src}; điểm D4RL × 100, cao là tốt).", ""]
     ns = sorted(set(raw) | set(rs))
     if ns:
         g = lambda d, n, k: A[d[n]][k] if n in d else None
@@ -154,14 +167,17 @@ def rl_compare(task_dir):
     if pairs:
         L += _table(["cách dùng reward", "baseline (V)", "của mình (V̄σ)", "hiệu"], pairs) + [""]
     ref = rs.get(500)
-    bn = _best_raw_n(task_dir)
-    best_lab = None
+    bn, bn_rs = _best_raw_n(task_dir, seed), _best_raw_n(task_dir, seed, rs=True)
+    best_lab = best_rs_lab = None
     if bn:
         A["_best_raw_N"] = dict(score=bn[0])
         best_lab = (f"argmax V ở N tốt nhất, chọn trên test (nghiêng về baseline; N = "
                     f"{', '.join(str(n) for n in bn[1])})")
+    if bn_rs:
+        A["_best_rs_N"] = dict(score=bn_rs[0])
+        best_rs_lab = (f"argmax V̄σ ở N tốt nhất, chọn trên test (N = {', '.join(str(n) for n in bn_rs[1])})")
     ctl = [("argmax V", raw.get(500)), ("argmax V̄σ, M = 4 (của mình)", ref),
-           (best_lab, "_best_raw_N" if bn else None),
+           (best_lab, "_best_raw_N" if bn else None), (best_rs_lab, "_best_rs_N" if bn_rs else None),
            ("V̄σ với M = 1 (chỉ nhiễu, không lấy trung bình)", _first(A, "mcss_rs_N500_", exclude=("_M4",))),
            ("bốc theo softmax(λV)", _first(A, "softmax_raw_N500")), ("trung bình 5 critic", _first(A, "mcss_ens_mean_N500")),
            ("LCB 5 critic", _first(A, "mcss_lcb_N500")), ("critic train có nhiễu", _first(A, "mcss_noisecritic_N500"))]
@@ -173,6 +189,45 @@ def rl_compare(task_dir):
                     [[lab, _f(A[t]["score"]), "–" if t == ref or r0 is None or A[t]["score"] is None
                       else _f(A[t]["score"] - r0, 1, True)] for lab, t in ctl]) + [""]
     return L
+
+
+def rl_seed_table(task_dir):
+    """Main table: the three pairs (MCSS N = 500, LiDAR, SMC), one column per training seed, then the mean over the seeds
+    that have both arms of the pair. Each cell: baseline / ours / difference. No std."""
+    import re
+    sds = _seed_dirs(task_dir)
+    if not sds:
+        return []
+    is_rs500 = lambda t: re.fullmatch(r"mcss_rs_N500_s[\d.]+_M4(_c[\d.]+)?", t) is not None
+    pairs = (("MCSS N = 500: V / V̄σ / hiệu", lambda t: t == "mcss_raw_N500", is_rs500),
+             ("LiDAR: thô / RS / hiệu", lambda t: t.startswith("lidar_raw_"), lambda t: t.startswith("lidar_rs_")),
+             ("SMC: thô / RS / hiệu", lambda t: t.startswith("smc_raw_"), lambda t: t.startswith("smc_rs_")))
+    per_seed = [_avg_by_tag(task_dir, os.path.basename(sd)) for sd in sds]
+    rows = []
+    for label, is_b, is_o in pairs:
+        row, both = [label], []
+        for A in per_seed:
+            b = next((A[t]["score"] for t in sorted(A) if is_b(t)), None)
+            o = next((A[t]["score"] for t in sorted(A) if is_o(t)), None)
+            if b is None and o is None:
+                row.append("–")
+                continue
+            row.append(f"{_f(b)} / {_f(o)} / " + (_f(o - b, 1, True) if b is not None and o is not None else "–"))
+            if b is not None and o is not None:
+                both.append((b, o))
+        if both:
+            mb, mo = _mean([x[0] for x in both]), _mean([x[1] for x in both])
+            row.append(f"{_f(mb)} / {_f(mo)} / {_f(mo - mb, 1, True)}"
+                       + (f" ({len(both)} seed)" if len(both) < len(sds) else ""))
+        else:
+            row.append("–")
+        rows.append(row)
+    if all(c == "–" for r in rows for c in r[1:]):
+        return []
+    L = ["**Bảng chính (từng seed).** Mỗi ô: baseline / của mình / hiệu (của mình − baseline), điểm D4RL × 100 trên "
+         "episode test. Cột trung bình chỉ tính trên các seed có đủ cả hai arm của cặp.", ""]
+    head = ["cặp"] + [f"seed {os.path.basename(sd)[len('seed'):]}" for sd in sds] + ["trung bình"]
+    return L + _table(head, rows) + [""]
 
 
 def _num_keys(d):
@@ -316,29 +371,33 @@ def rl_report(root):
     for td_ in tasks:   # eval/<task>/stride<m>: seeds of one (task, stride) are pooled, strides never mixed
         task, st = os.path.basename(os.path.dirname(td_)), os.path.basename(td_)
         L += [f"### {task} · stride {st[len('stride'):]}", ""]
-        L += rl_compare(td_)
+        L += rl_seed_table(td_)
         summ = _load(os.path.join(root, f"summary_{task}_{st}.json"))
         if summ:
-            L += ["**Gộp theo seed train (R5).** Điểm trung bình của từng seed, rồi mean ± std qua các seed.", ""]
+            L += ["**Gộp theo seed train (R5).** Điểm trung bình của từng seed, rồi trung bình qua các seed.", ""]
             rows = []
             for tag, v in summ["arms"].items():
                 ps = v["per_seed"]
-                rows.append([f"`{tag}`", arm_label(tag), v["n_seeds"], " / ".join(_f(s["score"]) for s in ps),
-                             f"{_f(v['mean'])} ± {_f(v['std'])}"])
-            L += _table(["arm", "nghĩa", "số seed", "điểm từng seed", "mean ± std"], rows)
+                rows.append([f"`{tag}`", arm_label(tag), v["n_seeds"],
+                             " / ".join((f"{s['seed']}: " if s.get("seed") else "") + _f(s["score"]) for s in ps),
+                             _f(v["mean"])])
+            L += _table(["arm", "nghĩa", "số seed", "điểm từng seed", "trung bình"], rows)
             if summ.get("pairs"):
                 L += ["", "**So sánh ghép cặp (B − A, cùng episode).** Số dương: B tốt hơn A.", ""]
                 rows = []
                 for pr, v in summ["pairs"].items():
                     a, b2 = pr.split(":")
-                    rows.append([arm_label(a), arm_label(b2), ", ".join(_f(d, 1, True) for d in v["per_seed_diff"]),
+                    ds = v.get("diff_seeds") or [""] * len(v["per_seed_diff"])
+                    rows.append([arm_label(a), arm_label(b2),
+                                 ", ".join((f"{s}: " if s else "") + _f(d, 1, True) for s, d in zip(ds, v["per_seed_diff"])),
                                  _f(v["mean"], 1, True), f"{v['seeds_b_better']}/{v['n_seeds']}"])
                 L += _table(["A", "B", "hiệu từng seed", "trung bình", "số seed B > A"], rows)
             L += [""]
-        for sd in sorted(d for d in glob.glob(os.path.join(td_, "seed*")) if os.path.isdir(d)):
+        for sd in _seed_dirs(td_):   # one block per training seed: comparison tables, then every arm
             fs = sorted(glob.glob(os.path.join(sd, "*.summary.json")))
             if not fs:
                 continue
+            L += [f"#### {os.path.basename(sd)}", ""] + rl_compare(td_, os.path.basename(sd))
             L += [f"**{os.path.basename(sd)} (từng arm).** *V chọn*: giá trị critic của kế hoạch được thực thi; "
                   "*lệch thực thi*: khoảng cách giữa trạng thái kế hoạch và trạng thái thật sau m bước (lớn = kế "
                   "hoạch không khả thi).", ""]

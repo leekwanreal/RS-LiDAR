@@ -122,3 +122,5 @@ def test_analyze_pairs(tmp_path):
     assert r.returncode == 0, r.stderr
     res = json.load(open(out + ".json"))
     assert res["pairs"]["mcss_raw_N500:mcss_rs_N500_s0.2_M4"]["seeds_b_better"] == 2
+    assert res["pairs"]["mcss_raw_N500:mcss_rs_N500_s0.2_M4"]["diff_seeds"] == ["s0", "s1"]
+    assert [s["seed"] for s in res["arms"]["mcss_raw_N500"]["per_seed"]] == ["s0", "s1"]

@@ -98,6 +98,45 @@ def test_r4_part_a_runs_before_extra_critics_exist(tmp_path):
     assert len(_arms(a)) == 12 and len(_arms(b)) == 4                       # B: only LiDAR and SMC without critics
 
 
+def test_r4_core_runs_the_six_main_arms_for_a_new_seed(tmp_path):
+    root = str(tmp_path)
+    _setup(root)                                                             # seed 100: every critic
+    full, _ = _r4(root, "all")
+    core, ns = _exec("R4_FullEval_Colab", root, [('STRIDE_OVERRIDE = None', 'STRIDE_OVERRIDE = 1'),
+                                                 ('TASK, SEED = "kitchen-partial-v0", 100', 'TASK, SEED = "kitchen-partial-v0", 50'),
+                                                 ('PART = "all"', 'PART = "core"')], _fake_dev)
+    C = _arms(core)
+    assert ns["OUT"].endswith("eval/kitchen-partial-v0/stride1/seed50") and len(C) == 6
+    assert not any("--episode_start 900000" in c for c in core)              # no κ on dev, no extra critics needed
+    same = [a.replace("/seed100", "/seed50") for a in _arms(full)]
+    assert set(C) <= set(same)
+    assert sum("--host mcss --score raw --N 500" in c for c in C) == 1
+    assert sum("--host mcss --score rs --N 500 --sigma 0.05 --M 4" in c for c in C) == 1
+    assert sum("--host lidar" in c for c in C) == 2 and sum("--host smc" in c for c in C) == 2
+
+
+ROOT_NB = os.path.join(os.path.dirname(__file__), "..", "..")
+
+
+@pytest.mark.parametrize("seed", [50, 150])
+def test_root_presets_for_new_seeds(seed):
+    """RS-LiDAR/ copies (outside the repo; skipped when absent): only the form values and the title differ."""
+    def code(name):
+        p = os.path.join(ROOT_NB, f"{name}.ipynb")
+        if not os.path.exists(p):
+            pytest.skip("root notebooks not present")
+        nb = json.load(open(p, encoding="utf-8"))
+        return ["".join(c["source"]) for c in nb["cells"]]
+    r1, r1s = code("R1_TrainDV_Colab"), code(f"R1_TrainDV_Seed{seed}_Colab")
+    r4, r4s = code("R4_FullEval_Colab"), code(f"R4_Core_Seed{seed}_Colab")
+    assert len(r1) == len(r1s) and len(r4) == len(r4s)
+    d1 = [(a, b) for a, b in zip(r1, r1s) if a != b]
+    d4 = [(a, b) for a, b in zip(r4, r4s) if a != b]
+    assert len(d1) == 2 and len(d4) == 2                                      # title cell + form cell
+    assert f"SEED = {seed} " in d1[1][1] and "TRAIN_EXTRA_CRITICS = False" in d1[1][1]
+    assert f'TASK, SEED = "kitchen-partial-v0", {seed}' in d4[1][1] and 'PART = "core"' in d4[1][1]
+
+
 def test_r3_collects_once_then_only_analyzes(tmp_path):
     root = str(tmp_path)
     _setup(root)
