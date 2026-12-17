@@ -55,6 +55,21 @@ def test_rl_report(tmp_path):
     assert "### kitchen-partial-v0 · stride 4" in md
 
 
+def test_report_never_overwrites(tmp_path):
+    root = str(tmp_path)
+    old = f"{root}/BAO_CAO_RL.md"
+    with open(old, "w", encoding="utf-8") as f:
+        f.write("ghi chú tay\n")
+    p1 = ext_report.main(["--exp", "rl", "--root", root])
+    p2 = ext_report.main(["--exp", "rl", "--root", root])
+    assert open(old, encoding="utf-8").read() == "ghi chú tay\n"           # the annotated report is untouched
+    assert p1 != old and p2 not in (old, p1) and os.path.exists(p1) and os.path.exists(p2)
+    assert os.path.basename(p1).startswith("BAO_CAO_RL_") and p1.endswith(".md")
+    q = ext_report.write_report(f"{root}/rieng.md", ["a"])
+    assert q == f"{root}/rieng.md" and ext_report.write_report(q, ["b"]) != q
+    assert open(q, encoding="utf-8").read() == "a\n"
+
+
 def test_rl_compare_tables(tmp_path):
     root = str(tmp_path)
     ev = f"{root}/eval/kitchen-partial-v0/stride1"

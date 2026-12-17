@@ -2,6 +2,7 @@
 
 --exp rl --root <.../R_rl_planning>        -> <root>/BAO_CAO_RL.md
 --exp sr --root <.../S_super_resolution>   -> <root>/BAO_CAO_SR.md
+An existing report is never overwritten: if the file exists, the new report goes to <name>_<date_time>.md.
 
 Reads only result files written by the other experiments.* scripts (R0_smoke.json, pilot_choice_*.json,
 bank_summary.json, *.summary.json, summary_<task>.json; S0 summaries, S0_checks.json, S1_noise_response.json,
@@ -12,6 +13,7 @@ import argparse
 import glob
 import json
 import os
+import time
 
 
 def build_parser():
@@ -579,13 +581,34 @@ def sr_report(root):
     return L
 
 
+def new_report_path(path):
+    """`path` if no file exists there, else `<stem>_<YYYY-MM-DD_HHMMSS>[_k]<ext>` next to it (author, 17/12/2026: an
+    existing report may carry hand-written notes, so a report is never overwritten)."""
+    if not os.path.exists(path):
+        return path
+    stem, ext = os.path.splitext(path)
+    stamp = time.strftime("%Y-%m-%d_%H%M%S")
+    cand, k = f"{stem}_{stamp}{ext}", 2
+    while os.path.exists(cand):
+        cand, k = f"{stem}_{stamp}_{k}{ext}", k + 1
+    return cand
+
+
+def write_report(path, lines):
+    """Write `lines` to a new file (new_report_path(path), opened with mode "x", so an existing file is never
+    touched) and return the path actually written."""
+    out = new_report_path(path)
+    with open(out, "x", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    return out
+
+
 def main(argv=None):
     args = build_parser().parse_args(argv)
     lines = rl_report(args.root) if args.exp == "rl" else sr_report(args.root)
-    out = args.out or os.path.join(args.root, f"BAO_CAO_{args.exp.upper()}.md")
-    with open(out, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    out = write_report(args.out or os.path.join(args.root, f"BAO_CAO_{args.exp.upper()}.md"), lines)
     print("report:", out)
+    return out
 
 
 if __name__ == "__main__":
