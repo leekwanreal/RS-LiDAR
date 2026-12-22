@@ -290,6 +290,21 @@ class TestBoNGCore(unittest.TestCase):
         self.assertEqual(img.dtype, torch.float32)
         self.assertEqual(pipe.vae.dtype, torch.float16)
 
+        # SD 1.5 pipeline (no `upcast_vae` method, even if `force_upcast=True` in diffusers>=0.31)
+        decode_dtypes.clear()
+        decode_batches.clear()
+
+        class _FakeSD15Pipe:
+            def __init__(self):
+                self.vae = _FakeVAE()
+
+        sd15_pipe = _FakeSD15Pipe()
+        img15 = decode_x0_latents(sd15_pipe, x0, chunk_size=None)
+        self.assertEqual(decode_dtypes, [torch.float16])
+        self.assertEqual(decode_batches, [3])
+        self.assertEqual(img15.dtype, torch.float16)
+        self.assertEqual(sd15_pipe.vae.dtype, torch.float16)
+
     def test_diagnostics_flip_and_switch(self):
         diag = BoNGDiagnostics()
         # Step 0: raw best=1, used best=2 (flip), first step (no switch).

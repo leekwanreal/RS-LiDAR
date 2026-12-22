@@ -245,7 +245,9 @@ def decode_x0_latents(
     """
     vae = pipe.vae
     needs_upcasting = (
-        vae.dtype == torch.float16 and bool(getattr(vae.config, "force_upcast", False))
+        hasattr(pipe, "upcast_vae")
+        and vae.dtype == torch.float16
+        and bool(getattr(vae.config, "force_upcast", False))
     )
 
     if needs_upcasting:
