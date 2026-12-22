@@ -99,7 +99,7 @@ $$\bar{R}_{\sigma, M}\big(\mathcal{D}(\hat{\mathbf{x}}_0^n),\, c\big) = \frac{1}
 2. **Per-prompt deterministic seeding:**
    Dùng lại `prompt_seed(args.seed, real_idx)` từ [`rslidar_utils.py`](../../../rslidar_utils.py) để seed global RNG trước mỗi prompt. Đảm bảo BoNG và RS-BoNG ghép cặp 1-1 theo từng prompt, đồng thời `--resume` sau khi Colab ngắt kết nối vẫn sinh ra đúng cùng chuỗi nhiễu như chạy liên tục.
 3. **Zero-leakage pre-registration (không tune $\sigma$ trên tập test):**
-   Quét $\sigma \in \{0.10, 0.25, 0.50, 1.0\}$ và chọn `noise_mode` (`independent_iid` vs `coupled_crn`) **chỉ trên `stratified_100`** (100 prompt cố định từ `rslidar_utils.STRATIFIED_100`), khóa cứng vào file `pilot_choice.json` **trước khi** chạy B2/B3/B4a. Khi xuất báo cáo B2 trên 553 prompts, luôn báo cáo song song **cả 453 held-out prompts lẫn toàn bộ 553 prompts** để triệt tiêu cáo buộc overfit hyperparameter.
+   Cố định `noise_mode = independent_iid` và `M = 4` (theo kết quả ablation của bài gốc `main.tex` Table `tab:noise_mode_ablation`, nơi I.I.D. thắng Coupled CRN). Chỉ quét $\sigma \in \{0.10, 0.25, 0.50, 1.0\}$ trên `stratified_100` (100 prompt cố định từ `rslidar_utils.STRATIFIED_100`), khóa cứng `sigma_star` vào file `pilot_choice.json` **trước khi** chạy B2/B3/B4a. Khi xuất báo cáo B2 trên 553 prompts, luôn báo cáo song song **cả 453 held-out prompts lẫn toàn bộ 553 prompts** để triệt tiêu cáo buộc overfit hyperparameter.
 4. **Công bằng đánh giá (Evaluation parity):**
    - **BoN (single-output)** luôn chọn hạt có **raw ImageReward** cao nhất trong $N$ ảnh cuối cùng (giống hệt Table 1 bài BoNG và Table 2 `main.tex` của RS-SMC), không chọn bằng $\bar{R}_\sigma$.
    - **GenEval** chấm bằng cùng **Hugging Face Mask2Former Swin-S** (`facebook/mask2former-swin-small-coco-instance`, shorter side 800, threshold 0.9 cho counting và 0.3 cho các task còn lại) như toàn bộ `main.tex` (Appendix C.2).
@@ -130,7 +130,7 @@ notebooks_temp/extra_experiments/B_bong/
 │                                           # Gain-by-Flip, 453 held-out vs 553 full, BAO_CAO_BONG.md
 ├── test_bong.py                            # 6 unit tests CPU + kiểm chứng RNG isolation & fp32 VAE
 ├── B0_BoNG_Repro_Smoke_Colab.ipynb         # Giai đoạn B0: Smoke 5 prompt + repro BoNG stratified_100
-├── B1_RSBoNG_Pilot_Sigma_SD15_Colab.ipynb  # Giai đoạn B1: Quét sigma + CRN check + probe N=8
+├── B1_RSBoNG_Pilot_Sigma_SD15_Colab.ipynb  # Giai đoạn B1: Quét sigma (fixed IID) + probe N=8
 ├── B2_BoNG_vs_RSBoNG_SD15_N4_Colab.ipynb   # Giai đoạn B2: Main 553, SD 1.5 DDPM-100, N=4, 3 seeds
 ├── B3_RSBoNG_Scaling_Controls_SD15_Colab.ipynb # Giai đoạn B3: N=2,8 + compute-matched + M=1 (+ [20,24))
 ├── B4a_BoNG_vs_RSBoNG_SD15_DDIM50_Colab.ipynb  # Giai đoạn B4a: SD 1.5 DDIM-50 (ODE)
@@ -270,7 +270,7 @@ Cơ sở ước lượng thời gian: tốc độ đo thực tế trên Colab t�
 | Giai đoạn | Notebook (`B_bong/`) | Mô hình & Thiết lập | Prompts × Seeds | GPU | Giờ ước lượng | Colab Units ước lượng | Dung lượng Drive | Phụ thuộc |
 |---|---|---|---|---|---:|---:|---:|---|
 | **B0 · Smoke & Repro** | `B0_BoNG_Repro_Smoke_Colab.ipynb` | SD 1.5 DDPM-100, $N=4$, `[40,44)`, $s=6$ (5 smoke + repro BoNG) | `5` + `stratified_100` × 1 (`100`) | **L4** | ~1.0 h | ~2 units | < 0.5 GB | `test_bong.py` xanh |
-| **B1 · Pilot $\sigma$ & Probe** | `B1_RSBoNG_Pilot_Sigma_SD15_Colab.ipynb` | SD 1.5 DDPM-100: quét $\sigma \in \{0.10, 0.25, 0.50, 1.0\}$ ($M=4$, IID) + CRN ở $\sigma_{\text{best}}$ + probe $N=8$ (BoNG vs RS-BoNG) | `stratified_100` × 1 (`100`) | **L4** | ~4–5 h | ~8–10 units | ~1.5 GB | Gate B0 ĐẠT |
+| **B1 · Pilot $\sigma$ & Probe** | `B1_RSBoNG_Pilot_Sigma_SD15_Colab.ipynb` | SD 1.5 DDPM-100: quét $\sigma \in \{0.10, 0.25, 0.50, 1.0\}$ ($M=4$, cố định IID) + probe $N=8$ (BoNG vs RS-BoNG) | `stratified_100` × 1 (`100`) | **L4** | ~3.5–4.5 h | ~7–9 units | ~1.5 GB | Gate B0 ĐẠT |
 | **B2 · Main 553 ($N=4$)** | `B2_BoNG_vs_RSBoNG_SD15_N4_Colab.ipynb` | SD 1.5 DDPM-100, $N=4$, BoNG vs RS-BoNG ($\sigma^*, M=4$) | **553** × 3 (`50, 100, 150`) | **L4** | ~18–21 h | ~35–41 units | ~4 GB | Gate B1 + khóa `pilot_choice.json` |
 | **B3 · Scaling $N$ & Controls** | `B3_RSBoNG_Scaling_Controls_SD15_Colab.ipynb` | SD 1.5 DDPM-100: $N=2, 8$ (BoNG vs RS) + BoNG $N=5$ + BoNG $K=5$ `[40,45)` + RS-BoNG $M=1$ *(+ optional `[20,24)`)* | **553** × 1 (`100`) | **L4** | ~18–22 h | ~35–43 units | ~5 GB | B2 xong (hoặc chạy song song với B2) |
 | **B4a · Cross-sampler (ưu tiên cao)** | `B4a_BoNG_vs_RSBoNG_SD15_DDIM50_Colab.ipynb` | SD 1.5 **DDIM-50** (`eta=0`), $N=4$, `[21,23)`, $s=6$ | **553** × 1 (mở rộng 3 nếu dư) | **L4** | ~3–4 h (1 seed) | ~6–8 units | ~1.5 GB | Gate B1 |
@@ -301,17 +301,16 @@ Cơ sở ước lượng thời gian: tốc độ đo thực tế trên Colab t�
 - **Cách chạy:** upload `B0_BoNG_Repro_Smoke_Colab.ipynb` → chọn **L4** → **Run all**.
 - **Đầu ra cần gửi:** `BAO_CAO_BONG.md` (phần B0) + log thời gian `s/prompt` & peak VRAM.
 
-#### Giai đoạn B1 — Pilot chọn $\sigma$, Noise Mode & Probe $N=8$
-- **Mục tiêu:** Chọn cố định **1 cấu hình duy nhất** ($\sigma^*$, `noise_mode`) trên `stratified_100` trước khi chạm vào 453 prompts held-out; đồng thời probe nhanh xem hiệu ứng ở $N=8$ có mạnh hơn $N=4$ không.
+#### Giai đoạn B1 — Pilot chọn $\sigma$ & Probe $N=8$ (cố định `independent_iid`)
+- **Mục tiêu:** Cố định `noise_mode = independent_iid` và `M = 4` (nhất quán với `main.tex` Table `tab:noise_mode_ablation`, nơi I.I.D. thắng Coupled CRN; cờ `--bong_noise_mode` vẫn giữ trong `bong_core.py`/`run_bong.py` để phòng khi cần kiểm tra lại sau). Chọn cố định **$\sigma^*$ duy nhất** trên `stratified_100` trước khi chạm vào 453 prompts held-out; đồng thời probe nhanh xem hiệu ứng ở $N=8$ có mạnh hơn $N=4$ không.
 - **Danh sách run (tất cả `stratified_100`, `seed=100`, `--per_prompt_seed True`, `--bong_log_diagnostics True`):**
   1. Baseline BoNG ($N=4$) — **dùng lại từ B0**, không chạy lại.
   2. RS-BoNG ($N=4, M=4$, `independent_iid`) với **$\sigma \in \{0.10, 0.25, 0.50, 1.0\}$** (4 run).
-  3. RS-BoNG ($N=4, M=4$, `coupled_crn`) tại $\sigma_{\text{best}}$ tìm được từ bước 2 (1 run).
-  4. Probe $N=8$: BoNG ($N=8$) vs RS-BoNG ($N=8, M=4$, $\sigma_{\text{best}}$) (2 run).
+  3. Probe $N=8$: BoNG ($N=8$) vs RS-BoNG ($N=8, M=4$, `independent_iid`, $\sigma_{\text{best}}$) (2 run).
 - **Quy tắc khóa tham số (`pilot_choice.json` — xác định trước, không sửa sau khi xem test):**
   - Chỉ giữ các ứng viên $\sigma$ có **Diversity drop ≤ 5%** (hoặc không thấp hơn BoNG > 0.015 CLIP distance) và **held-out CLIP không giảm** quá 0.002.
   - Chọn $\sigma^*$ tối đa hóa `Mean IR` trên `stratified_100` (nếu hai $\sigma$ chênh `< 0.010` Mean IR thì ưu tiên cái có **GenEval** cao hơn, tiếp theo là `BoN IR` cao hơn).
-  - Chọn `coupled_crn` thay cho `independent_iid` **chỉ khi** thắng rõ `Mean IR` (≥ `+0.015`) và không làm giảm GenEval; hòa hoặc kém hơn thì giữ `independent_iid` để nhất quán với bảng chính RS-LiDAR/RS-SMC.
+  - `noise_mode_star` mặc định là `"independent_iid"` (do không chạy CRN ở B1; `eval_bong.py` tự giữ `"independent_iid"` khi không có run `coupled_crn`).
 - **Đầu ra:** `pilot_choice.json` + `BAO_CAO_BONG.md`. **Dừng chờ tác giả duyệt & khóa `pilot_choice.json` trước khi chạy B2.**
 
 #### Giai đoạn B2 — Main Benchmark 553 Prompts (SD 1.5, DDPM-100, $N=4$, 3 seeds)
