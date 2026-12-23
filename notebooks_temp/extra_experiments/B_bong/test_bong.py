@@ -4,6 +4,7 @@ Runnable with either `python notebooks_temp/extra_experiments/B_bong/test_bong.p
 `pytest notebooks_temp/extra_experiments/B_bong/test_bong.py`. Does not require `diffusers`
 for tests 1–8; test 9 automatically runs when `diffusers` is available (e.g., on Colab).
 """
+import inspect
 import os
 import sys
 import tempfile
@@ -59,7 +60,7 @@ class _MockDDIMScheduler:
             self.config.num_train_timesteps - 1, 0, num_inference_steps, dtype=torch.long
         )
 
-    def step(self, model_output, timestep, sample, eta: float = 0.0, return_dict: bool = True):
+    def step(self, model_output, timestep, sample, eta: float = 0.0, generator=None, return_dict: bool = True):
         self.last_model_output = model_output.clone()
         t_int = int(timestep.item()) if torch.is_tensor(timestep) else int(timestep)
         a_t = self.alphas_cumprod[t_int].to(device=sample.device, dtype=sample.dtype)
@@ -217,6 +218,11 @@ class TestBoNGCore(unittest.TestCase):
         _run_loop(sched, lat0, num_steps=10, eta=0.0)
         self.assertEqual(len(calls), 4)
         self.assertEqual([s["step_idx"] for s in diag.steps], [3, 4, 5, 6])
+
+        # Diffusers `prepare_extra_step_kwargs` inspects `scheduler.step`'s signature for `eta` and `generator`.
+        step_params = set(inspect.signature(sched.step).parameters.keys())
+        self.assertIn("eta", step_params)
+        self.assertIn("generator", step_params)
 
     def test_noise_modes_determinism_iid_and_crn(self):
         x = torch.zeros(4, 3, 6, 6)
@@ -425,6 +431,9 @@ class TestBoNGCore(unittest.TestCase):
 
         base = DDIMScheduler(num_train_timesteps=1000)
         sched = BoNGDDIMScheduler.from_config(base.config)
+        step_params = set(inspect.signature(sched.step).parameters.keys())
+        self.assertIn("eta", step_params)
+        self.assertIn("generator", step_params)
         diag = BoNGDiagnostics()
         sched.attach_bong(
             config=BoNGConfig(enabled=True, scale=6.0, t_start=1, t_end=3, use_smoothing=True, sigma=0.25, num_mc_samples=2, log_diagnostics=True),

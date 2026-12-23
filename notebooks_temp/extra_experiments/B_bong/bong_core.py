@@ -13,6 +13,7 @@ Key design guarantees:
 - Safe FP32 VAE upcasting and chunked decoding for SDXL (`force_upcast=True`).
 """
 from dataclasses import dataclass, field
+import functools
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import torch
@@ -325,6 +326,7 @@ def make_bong_ddim_scheduler_cls(base_cls: type) -> type:
             self._bong_diagnostics = None
             self._bong_step_idx = 0
 
+        @functools.wraps(base_cls.set_timesteps)
         def set_timesteps(self, *args, **kwargs):
             out = super().set_timesteps(*args, **kwargs)
             self._bong_step_idx = 0
@@ -333,6 +335,7 @@ def make_bong_ddim_scheduler_cls(base_cls: type) -> type:
                 diag.reset()
             return out
 
+        @functools.wraps(base_cls.step)
         def step(self, model_output, timestep, sample, *args, **kwargs):
             step_idx = int(getattr(self, "_bong_step_idx", 0))
             self._bong_step_idx = step_idx + 1
