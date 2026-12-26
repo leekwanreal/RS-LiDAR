@@ -569,7 +569,10 @@ def build_markdown_report(
         if a.get("use_bong_smoothing", False) and float(a.get("bong_sigma", 0.0)) > 0.0:
             rs_runs.append(info)
         else:
-            base_by_key[_pair_key(info)] = info
+            key = _pair_key(info)
+            prev = base_by_key.get(key)
+            if prev is None or len(info["per_prompt"]) > len(prev["per_prompt"]):
+                base_by_key[key] = info
 
     pair_rows = []
     flip_sections = []
