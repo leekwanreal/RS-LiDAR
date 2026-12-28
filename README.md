@@ -11,6 +11,7 @@ computed on the decoded image (pixels in [-1, 1]). The smoothed score replaces t
 |---|---|---|
 | **RS-LiDAR** | lookahead candidates are scored with the smoothed reward; the closed-form lookahead guidance is unchanged | `lookahead_sampling.py` (scoring), `LiDAR_sampling.py`, `fkd_diffusers/fkd_pipeline_{sd,sdxl}.py` (`get_sample_guide`) |
 | **RS-SMC** | Feynman-Kac potentials use the smoothed reward of the Tweedie estimate, with a radius sigma(t) that shrinks with the Tweedie scale and is 0 from the last resampling step on | `fkd_diffusers/fkd_class.py` (`get_effective_smc_sigma`, `resample`) |
+| **RS-BoNG** | the particle that Best-of-N guidance pulls the others toward is chosen by the smoothed reward of the Tweedie estimates; the guidance is unchanged | `experiments/bong_core.py`, `experiments/run_bong.py` |
 | **FLUX** | the same lookahead guidance written for the velocity of a rectified-flow model | `rs_flow_lidar.py`, `fkd_diffusers/fkd_pipeline_flux.py` |
 | **Offline planning** | the smoothed score of a learned critic selects or steers plans of a diffusion planner | `rs_box_smoothing.py`, `rl/`, `experiments/rl_*.py` |
 
@@ -21,7 +22,9 @@ Reward Guidance for Test-Time Scaling of Diffusion Models", ICML 2026,
 <https://github.com/aailab-kaist/Diffusion-LiDAR-Sampling>, Apache-2.0, see `LICENSE`), whose SMC sampler and
 reward wrappers in `fkd_diffusers/` come from FK steering (Singhal et al., 2025,
 <https://github.com/zacharyhorvitz/Fk-Diffusion-Steering>). The diffusers pipelines keep their original license
-headers. The planning experiments use Diffusion Veteran as implemented in CleanDiffuser
+headers. Best-of-N guidance (Kim et al., "Best-of-N Guidance for Test-time Diffusion Alignment", NeurIPS 2026) is
+implemented in `experiments/bong_core.py` as a scheduler subclass on top of the same pipelines.
+The planning experiments use Diffusion Veteran as implemented in CleanDiffuser
 (<https://github.com/CleanDiffuserTeam/CleanDiffuser>), which is installed separately (see below).
 
 ## Layout
@@ -39,7 +42,7 @@ compute_diversity_metrics.py particle diversity of SMC / RS-SMC runs
 multi_reward_evaluator.py    optional multi-reward potential (--use_pareto); not used in the paper
 rslidar_utils.py             shared command-line helpers
 fkd_diffusers/               SD 1.5 / SDXL / FLUX pipelines, SMC core, reward wrappers
-experiments/                 analyses and ablations of the paper, offline planning
+experiments/                 analyses and ablations of the paper, Best-of-N guidance, offline planning
 rl/                          Diffusion Veteran host and D4RL evaluation
 prompt_files/                GenEval prompts (553) with metadata, DrawBench prompts, prompt subsets
 ```
@@ -170,6 +173,40 @@ python LiDAR_sampling.py --model_name black-forest-labs/FLUX.1-dev --method RS-F
 ```
 
 LiDAR on FLUX: Phase 2 with `--method LiDAR --lookahead_path FLUX_100_50_8`.
+
+## Text-to-image: BoNG and RS-BoNG (SD 1.5 and SDXL)
+
+Best-of-N guidance (BoNG) needs no Phase 1. In a short window of sampling steps it scores the Tweedie estimate of
+each of the N particles and pulls the other particles toward the highest-scored one. RS-BoNG chooses this particle
+by the smoothed reward and changes nothing else. N = 4, classifier-free guidance scale 7.5, ImageReward as the
+reward; seeds 100, 50 and 150. Runs write to `BoNG_samples/<run_name>/` in the layout of Phase 2.
+
+```bash
+# BoNG, SD 1.5, DDPM-100: BoNG scale 6, four guided steps (40 to 43, counted from 0; --bong_t_end is exclusive)
+python -m experiments.run_bong --model_name runwayml/stable-diffusion-v1-5 \
+  --num_particles 4 --num_inference_steps 100 --eta 1.0 --guidance_scale 7.5 \
+  --bong_scale 6.0 --bong_t_start 40 --bong_t_end 44 --use_bong_smoothing False \
+  --guidance_reward_fn ImageReward --metrics_to_compute "ImageReward#Clip-Score#HumanPreference" \
+  --seed 100 --per_prompt_seed True --bong_log_diagnostics True --run_name BoNG_SD15_DDPM100_seed100
+
+# RS-BoNG: the same run with the smoothed choice (sigma = 0.25, M = 4, i.i.d.)
+python -m experiments.run_bong --model_name runwayml/stable-diffusion-v1-5 \
+  --num_particles 4 --num_inference_steps 100 --eta 1.0 --guidance_scale 7.5 \
+  --bong_scale 6.0 --bong_t_start 40 --bong_t_end 44 \
+  --use_bong_smoothing True --bong_sigma 0.25 --bong_num_mc_samples 4 --bong_noise_mode independent_iid \
+  --guidance_reward_fn ImageReward --metrics_to_compute "ImageReward#Clip-Score#HumanPreference" \
+  --seed 100 --per_prompt_seed True --bong_log_diagnostics True --run_name RSBoNG_SD15_DDPM100_seed100
+```
+
+SD 1.5 with DDIM-50: `--num_inference_steps 50 --eta 0.0 --bong_t_start 21 --bong_t_end 23` (two guided steps).
+SDXL with DDIM-50: `--model_name stabilityai/stable-diffusion-xl-base-1.0 --num_inference_steps 50 --eta 0.0
+--bong_scale 4.0 --bong_t_start 20 --bong_t_end 22 --vae_chunk_size 1`. sigma was chosen on SD 1.5 with DDPM-100 on
+the 100 prompts of `--prompt_indices stratified_100`.
+
+The perturbations come from their own random generator, so BoNG and RS-BoNG return the same images on a prompt
+unless the smoothed score selects another particle at some guided step. With `--bong_log_diagnostics True`,
+`results.json` stores for every guided step the smoothed and the raw scores and whether the selected particle
+differs (`bong_diagnostics`). GenEval is scored as in the next section, with `--target_dir BoNG_samples/<run_name>`.
 
 ## Evaluation
 
