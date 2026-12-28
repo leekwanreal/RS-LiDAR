@@ -5,7 +5,7 @@ For every prompt folder `<run>/<idx>/samples/*.png` the N particles are compared
 2. Vendi score (exp of the von Neumann entropy of the CLIP Gram matrix), the effective number of modes;
 3. mean pairwise CLIP cosine distance, semantic diversity;
 and the ImageReward max/mean stored in `results.json` is collected for quality-diversity plots.
-Images are preloaded into RAM with a thread pool. Usable as a CLI or imported from notebooks.
+Images are preloaded into RAM with a thread pool. Usable as a CLI or imported as a module.
 """
 
 import os
@@ -36,11 +36,10 @@ except ImportError:
     CLIPProcessor, CLIPModel = None, None
 
 
-# Placeholder and anneal labels written into summaries. The values are compared verbatim by the
-# diversity-evaluator notebook, so they are kept unchanged (em dash, Vietnamese "yes"/"no").
+# Placeholder and anneal labels written into summaries.
 NOT_AVAILABLE = "\u2014"
-ANNEAL_YES = "C\u00f3"
-ANNEAL_NO = "Kh\u00f4ng"
+ANNEAL_YES = "Yes"
+ANNEAL_NO = "No"
 
 
 # ==============================================================================

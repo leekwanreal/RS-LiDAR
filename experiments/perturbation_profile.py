@@ -1,4 +1,4 @@
-"""G1 / X1: reward of the two top candidates under perturbations of growing size.
+"""Reward of the two top candidates under perturbations of growing size.
 
 For every prompt on which smoothing changes the top lookahead candidate (A = top under the raw reward R,
 B = top under the smoothed reward), this script measures the mean of R(clip(x + eps * u)) for
@@ -6,7 +6,7 @@ eps in a grid, with the same Gaussian draws u for A and B (paired), plus R after
 If A's advantage over B rests on a reward component confined to a small neighborhood of A, the
 advantage disappears already at eps much smaller than the smoothing radius sigma = 1.
 
-Pre-registered reading (fixed before the run, see the G1 notebook):
+Pre-registered reading (fixed before the run):
   "spike-like"  : mean gap R(A) - R(B) at eps = 0.1 is at most 50% of the gap at eps = 0;
   "gradual"     : otherwise (the gap shrinks slowly and changes sign only near eps ~ sigma).
 
@@ -14,7 +14,7 @@ Usage (from the repository root, on a GPU):
   python -m experiments.perturbation_profile \
       --raw_pool Lookahead_samples/Lookahead_SD15_DPM5_n50_seed100 \
       --rs_pool Lookahead_samples/RSLookahead_SD15_DPM5_n50_sig1.0_M4_seed100 \
-      --out_dir <drive>/extra_experiments/G1_mechanism/profile
+      --out_dir results/perturbation_profile
 """
 import argparse
 import json

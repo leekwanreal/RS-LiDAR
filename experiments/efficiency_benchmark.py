@@ -1,16 +1,16 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-Table 2 efficiency benchmark (wall-clock time and peak VRAM) for RS-LiDAR vs. vanilla LiDAR.
+Efficiency benchmark (wall-clock time and peak VRAM) for RS-LiDAR vs. vanilla LiDAR.
 
-Measures, per prompt, the time breakdown reported in Table 9 and the peak VRAM reported in Table 2:
+Measures, per prompt, the time breakdown and the peak VRAM:
   1. T_lookahead: generate N lookahead particles (DPM-5 or DMD-1) and decode them with the VAE.
   2. T_reward:    ImageReward scoring of all M x N (noisy) images in a single batch.
   3. T_target:    target denoising with closed-form steering (4 target images; no Phase-2 reward scoring).
   4. T_total:     T_lookahead + T_reward + T_target.
   5. Peak VRAM:   torch.cuda.max_memory_allocated() / 1024^3 (GiB).
 
-Table 2 settings:
+Settings:
   - sdv1.5_ddim50:  SD 1.5, lookahead DPM-5 (N=50), target DDIM 50 steps (N_tar=4, scale=12.5, eta=0.0)
   - sdv1.5_ddpm100: SD 1.5, lookahead DPM-5 (N=50), target DDPM 100 steps (N_tar=4, scale=12.5, eta=1.0)
   - sdxl_dmd1:      SDXL, lookahead DMD-1 (N=100), target DDPM 100 steps (N_tar=4, scale=8.0, eta=1.0)
@@ -253,7 +253,7 @@ def evaluate_reward_full_batch(
 def setup_models(setting: str, device: str = "cuda:0", lookahead_steps: Optional[int] = None):
     """
     Build the Phase 1 (lookahead) model, the Phase 2 (target) model and ImageReward
-    with the Table 2 hyperparameters.
+    with the main hyperparameters.
     """
     if not _DIFFUSERS_AVAILABLE:
         raise ImportError(
@@ -443,7 +443,7 @@ def benchmark_single_prompt(
     t_lookahead = ev_look_start.elapsed_time(ev_look_end) / 1000.0
 
     # --------------------------------------------------------------------------
-    # Stage 2: Phase 1 reward annotation (pure scoring, matches Table 9)
+    # Stage 2: Phase 1 reward annotation (pure scoring)
     # --------------------------------------------------------------------------
     smoothed_scores, t_reward, t_convert = evaluate_reward_full_batch(
         decoded_tensor=decoded_tensor,
@@ -494,7 +494,7 @@ def benchmark_single_prompt(
     torch.cuda.synchronize(device)
     peak_vram_p1_gib = torch.cuda.max_memory_allocated(device) / (1024 ** 3)
 
-    # Reset stats so that Phase 2 (target sampling) peak VRAM is measured separately (Table 2, Figure 10)
+    # Reset stats so that Phase 2 (target sampling) peak VRAM is measured separately
     torch.cuda.synchronize(device)
     torch.cuda.empty_cache()
     torch.cuda.reset_peak_memory_stats(device)
@@ -521,7 +521,7 @@ def benchmark_single_prompt(
     t_target = ev_tar_start.elapsed_time(ev_tar_end) / 1000.0
     vram_phase2_gib = torch.cuda.max_memory_allocated(device) / (1024 ** 3)
 
-    # Per-prompt totals (Table 9 convention: lookahead + reward scoring + target)
+    # Per-prompt totals (lookahead + reward scoring + target)
     t_total = t_lookahead + t_reward + t_target
     peak_vram_gib = max(peak_vram_p1_gib, vram_phase2_gib)
 
@@ -546,10 +546,10 @@ def benchmark_single_prompt(
 # 6. Main loop and real-time logging
 # ==============================================================================
 def main():
-    parser = argparse.ArgumentParser(description="Benchmark Table 2 Efficiency (Time & Peak VRAM) on A100")
+    parser = argparse.ArgumentParser(description="Benchmark wall-clock time and peak VRAM")
     parser.add_argument("--setting", type=str, default="sdv1.5_ddpm100",
                         choices=["sdv1.5_ddim50", "sdv1.5_ddpm100", "sdxl_dmd1"],
-                        help="Table 2 benchmark configuration: sdv1.5_ddim50, sdv1.5_ddpm100, sdxl_dmd1")
+                        help="Benchmark configuration: sdv1.5_ddim50, sdv1.5_ddpm100, sdxl_dmd1")
     parser.add_argument("--method", type=str, default="rs-lidar", choices=["rs-lidar", "lidar"],
                         help="Sampling method: rs-lidar (Randomized Smoothing) or lidar (Vanilla)")
     parser.add_argument("--num_prompts", type=int, default=3, help="Number of prompts to benchmark and average")
@@ -621,9 +621,9 @@ def main():
     # Resolve the list of Phase 1 step counts to run
     if "sdxl" in args.setting:
         if args.sweep_steps is not None and args.sweep_steps.strip() not in ["1", ""]:
-            print(f"[SDXL DMD-1] DMD-1 is a 1-step distilled model (Table 2). Ignoring sweep '{args.sweep_steps}' and running a single 1-step pass.")
+            print(f"[SDXL DMD-1] DMD-1 is a 1-step distilled model. Ignoring sweep '{args.sweep_steps}' and running a single 1-step pass.")
         elif args.lookahead_steps is not None and args.lookahead_steps != 1:
-            print(f"[SDXL DMD-1] DMD-1 is a 1-step distilled model (Table 2). Using 1 lookahead step instead of {args.lookahead_steps}.")
+            print(f"[SDXL DMD-1] DMD-1 is a 1-step distilled model. Using 1 lookahead step instead of {args.lookahead_steps}.")
         steps_to_run = [1]
     elif args.sweep_steps is not None and args.sweep_steps.strip() != "":
         steps_to_run = [int(s.strip()) for s in args.sweep_steps.split(",") if s.strip().isdigit()]
@@ -796,24 +796,19 @@ def main():
         sweep_summaries.append(summary)
 
         # Per-step summary table
-        paper_t_look = "5.69s" if "sdv1.5" in args.setting else "4.30s"
-        paper_t_rew = "0.65s" if "sdv1.5" in args.setting else "1.30s"
-        paper_t_tar = "7.07s" if "ddpm100" in args.setting else ("3.58s" if "ddim50" in args.setting else "50.00s")
-        paper_t_tot = "13.41s" if "ddpm100" in args.setting else ("9.92s" if "ddim50" in args.setting else "55.60s")
-        paper_vram = "8.90 GiB" if "sdv1.5" in args.setting else "33.84 GiB"
 
         print(f"\n{'='*95}")
         print(f"TIME & MEMORY BREAKDOWN (PHASE 1: {cur_step} STEPS)")
         print(f"{'='*95}")
         print(f"Setting: {args.setting} | Method: {args.method.upper()} | Lookahead Steps: {cur_step} | Prompts: {len(results_list)} | Batch: {'Full Batch' if reward_batch_size is None else reward_batch_size}")
         print(f"{'-'*95}")
-        print(f"- T_lookahead (N lookahead particles):          {mean_t_look:6.2f} s  (paper, DPM-5 / n=50: {paper_t_look})")
-        print(f"- T_reward    (pure ImageReward scoring):       {mean_t_rew:6.2f} s  (paper, n=50 / M=1:   {paper_t_rew})")
+        print(f"- T_lookahead (N lookahead particles):          {mean_t_look:6.2f} s")
+        print(f"- T_reward    (pure ImageReward scoring):       {mean_t_rew:6.2f} s")
         print(f"  └─ tensor -> PIL conversion overhead:         {mean_t_conv:6.2f} s")
-        print(f"- T_target    (Phase 2 denoising, 4 images):    {mean_t_tar:6.2f} s  (paper, target:       {paper_t_tar})")
+        print(f"- T_target    (Phase 2 denoising, 4 images):    {mean_t_tar:6.2f} s")
         print("--------------------------------------------------------------------------------------------")
-        print(f"TOTAL TIME, Table 9 (look + rew + tar):          {mean_t_tot:6.2f} s  (paper, Table 9:     {paper_t_tot})")
-        print(f"PHASE 2 VRAM (target sampling, Table 2):         {mean_vram_p2:6.2f} GiB  (paper & Fig. 10:  {paper_vram})")
+        print(f"TOTAL TIME (look + rew + tar):                    {mean_t_tot:6.2f} s")
+        print(f"PHASE 2 VRAM (target sampling):                  {mean_vram_p2:6.2f} GiB")
         print(f"OVERALL PEAK VRAM:                               {max_peak_vram:6.2f} GiB")
         print(f"{'='*95}")
         print(f"Step {cur_step} results saved to:")

@@ -2,8 +2,8 @@
 
 A pool is a folder written by `lookahead_sampling.py`: one `<idx:05d>/` folder per prompt with
 `samples/latent.pt` (list of K latents [4, 64, 64]) and `results.json`, whose `<metric>.result` lists are
-in the same order as the latents (sorted by the guidance reward, descending). These helpers were first
-written as notebook cells (E2, F1, F8); they live here so that the G experiments can be tested.
+in the same order as the latents (sorted by the guidance reward, descending). They are shared by
+the analysis scripts in `experiments/` and can be tested without a GPU.
 
 Model-dependent helpers (VAE, reward models) import their libraries lazily, so this module can be
 imported and tested on a CPU machine without downloading any model.
@@ -60,7 +60,7 @@ def load_pool(pool_dir, idx, key="ImageReward"):
 def match_candidates(lat_ref, lat_other, rel_tol=1e-3):
     """Permutation `perm` with lat_other[j] == lat_ref[perm[j]], or None if the two sets differ.
 
-    Same test as the E2/F8 notebooks: every latent of `lat_other` must lie within
+    Every latent of `lat_other` must lie within
     rel_tol * (mean latent norm) of a latent of `lat_ref`, and the matching must be one-to-one.
     """
     a = lat_ref.flatten(1).float()
@@ -155,7 +155,7 @@ def pil_to_tensor(images, size=None):
 
 
 def load_vae(model_name=DEFAULT_MODEL, device="cuda", dtype=torch.float16):
-    """The SD VAE alone (as in the F1 notebook), without loading the UNet or text encoder."""
+    """The SD VAE alone, without loading the UNet or text encoder."""
     from rslidar_utils import setup_runtime
     setup_runtime()  # compatibility shims (e.g. EncoderDecoderCache for peft); must run before diffusers is imported
     from diffusers import AutoencoderKL
@@ -245,7 +245,7 @@ def stage_local(src_dir, dst_dir, rel_files=("results.json", "samples/latent.pt"
                 workers=32, log_every=100):
     """Copy the per-prompt files of a pool or run folder to a local folder, many files at a time.
 
-    On Colab, reading a mounted Google Drive file by file is slow (about a second per file), so the
+    Reading a mounted network drive file by file is slow (about a second per file), so the
     experiments read a local copy instead. `rel_files` are fixed paths inside each `<idx:05d>/` folder,
     `rel_globs` are patterns expanded there (e.g. "samples/*.png"). Files already copied are kept, so an
     interrupted copy resumes. Missing source files are reported, not raised. Returns `dst_dir`.

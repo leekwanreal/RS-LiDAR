@@ -1,10 +1,10 @@
-"""G4: re-run the qualitative example of the paper (Figure 1, Appendix D.5) and record its guidance trajectory.
+"""Re-run the qualitative example of the paper (Figure 1, Appendix D.5) and record its guidance trajectory.
 
 The Vanilla, LiDAR and RS-LiDAR images of the paper for GenEval prompts 98 ("a photo of a couch and a horse"), 80
-and 138 come from `experiments/landscape_slicing.py` (Kaggle, 14/10/2026): its own lookahead pool (DPM-5, 50
+and 138 come from `experiments/landscape_slicing.py` : its own lookahead pool (DPM-5, 50
 candidates, seed 42 + prompt), sigma = 1, DDIM-50 target, scales 12.5, t_end = 200, one image per method, initial
-noise seed 42 * 1000 + prompt. With the Table 1 hyperparameters M = 4 and lambda = 5000 (run 5) and with M = 16,
-lambda = 1500 (a later run made only for smoother 1D slices) the images of prompts 98 and 80 are byte-identical. The
+noise seed 42 * 1000 + prompt. With the Table 1 hyperparameters M = 4 and lambda = 5000 and with M = 16,
+lambda = 1500 (a second run made only for smoother 1D slices) the images of prompts 98 and 80 are byte-identical. The
 run is deterministic given its seeds (per-prompt generators, DDIM with eta = 0) and its Phase 1 / Phase 2 code has
 not changed numerically since. This script re-runs it with the *same* functions of `experiments.landscape_slicing`
 (imported, not copied):
@@ -42,7 +42,7 @@ from experiments import pool_tools as pt
 from experiments.example_reference import REFERENCE, REFERENCE_CONFIG
 
 BRANCHES = (("unsteered", "img_unsteered"), ("lidar", "img_vanilla"), ("rs", "img_rs"))
-REF_BRANCH = {"unsteered": "unsteered", "lidar": "vanilla", "rs": "rs"}  # key names used by the Kaggle run
+REF_BRANCH = {"unsteered": "unsteered", "lidar": "vanilla", "rs": "rs"}  # key names used by the original run
 FIXED_KEYS = ("seed", "num_lookahead", "lookahead_steps", "sigma", "use_crn", "guidance_scale", "particle_scale",
               "target_steps", "resampling_t_end")  # must equal the reference run for the image check to apply
 
@@ -141,7 +141,7 @@ def load_models(model_name, device):
 
 
 def make_score_fn(ls, ir_model, device):
-    """score_fn(prompt, x[N,3,H,W] in [-1,1]) -> {"ImageReward": float64[N]} with the Kaggle run's scorer."""
+    """score_fn(prompt, x[N,3,H,W] in [-1,1]) -> {"ImageReward": float64[N]} with the original run's scorer."""
     def score(prompt, x):
         pils = pt.to_pil(x)
         return {"ImageReward": np.asarray(ls.score_single_reward_model(pils, prompt, "ImageReward", ir_model,

@@ -121,7 +121,7 @@ class TestDiversityMetrics(unittest.TestCase):
         self.assertEqual(cfg1["particles"], 4)
         self.assertEqual(cfg1["sigma"], 0.25)
         self.assertEqual(cfg1["M"], 8)
-        self.assertEqual(cfg1["anneal"], "C\u00f3")
+        self.assertEqual(cfg1["anneal"], "Yes")
         self.assertEqual(cfg1["guidance"], "LiDAR")
 
         name_smc = "SMC_SD15_N4_LiDAR_freq20_lmbda10.0_DDPM100_s12.5_seed100"

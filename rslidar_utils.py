@@ -145,14 +145,14 @@ def read_smoothing_config(results):
     """Smoothing configuration of a lookahead `results.json` dict, normalized across code versions.
 
     `lookahead_sampling.py` has written three forms of `results["smoothing"]`:
-    - before 2026-10-27: `sigma`, `num_mc_samples`, `domain`, `use_crn` only. Perturbations were i.i.d.
+    - legacy form: `sigma`, `num_mc_samples`, `domain`, `use_crn` only. Perturbations were i.i.d.
       (or shared across candidates when `use_crn` is true) and there was no entropic-risk term;
-    - from 2026-10-27: also `noise_mode` and `beta_risk` (defaults `independent_antithetic` and 0.5 until
-      2026-11-09, then `independent_iid` and 0.0).
+    - later forms: also `noise_mode` and `beta_risk` (defaults first `independent_antithetic` and 0.5,
+      then `independent_iid` and 0.0).
 
     Returns {} when the file has no usable smoothing metadata, otherwise a dict with `sigma` (float),
     `num_mc_samples` (int), `domain`, `noise_mode`, `beta_risk` (float) and `legacy_metadata` (True for
-    the pre-2026-10-27 form, where `noise_mode` and `beta_risk` are inferred).
+    the legacy form, where `noise_mode` and `beta_risk` are inferred).
     """
     sm = (results or {}).get("smoothing") or {}
     if "sigma" not in sm or "num_mc_samples" not in sm:

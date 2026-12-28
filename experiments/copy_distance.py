@@ -1,4 +1,4 @@
-"""G1 / X2: how close the final images are to the lookahead candidate that guidance followed.
+"""How close the final images are to the lookahead candidate that guidance followed.
 
 LiDAR steers toward A (top under the raw reward), RS-LiDAR toward B (top under the smoothed reward).
 For every prompt with A != B, this script measures the distance between each final image of the two
@@ -9,9 +9,9 @@ smoothing radius.
 
 Usage (from the repository root):
   python -m experiments.copy_distance --raw_pool ... --rs_pool ... \
-      --lidar_run Target_samples/E1_LiDAR_SD15_n50_DDPM100_lmbda5000_seed100 \
-      --rs_run Target_samples/E1_RSLiDAR_SD15_n50_sig1.0_M4_DDPM100_lmbda5000_seed100 \
-      --out_dir <drive>/extra_experiments/G1_mechanism/copy_distance
+      --lidar_run Target_samples/<LiDAR run, seed 100> \
+      --rs_run Target_samples/<RS-LiDAR run, seed 100> \
+      --out_dir results/copy_distance
 """
 import argparse
 import glob

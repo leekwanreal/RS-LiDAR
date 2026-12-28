@@ -1,9 +1,9 @@
-"""G4: trajectory of the LiDAR and RS-LiDAR target samplers toward the candidates A and B (Table 1 configuration).
+"""Trajectory of the LiDAR and RS-LiDAR target samplers toward the candidates A and B (main SD 1.5 configuration).
 
 For a GenEval prompt, A is the lookahead candidate ranked first by the raw reward R (LiDAR follows it) and B the
-candidate ranked first by the smoothed score (RS-LiDAR follows it), both taken from the Table 1 pools (SD 1.5,
-DPM-5, K = 50, seed 100; smoothed pool sigma = 1, M = 4, i.i.d.), the pools behind Table 1, Table 4 and the
-371-prompt curve. Both methods run Phase 2 with the Table 1 setting (DDPM-100, eta = 1, scale 12.5, lambda = 5000,
+candidate ranked first by the smoothed score (RS-LiDAR follows it), both taken from the main SD 1.5 pools (SD 1.5,
+DPM-5, K = 50, seed 100; smoothed pool sigma = 1, M = 4, i.i.d.). Both methods run Phase 2 with the main
+SD 1.5 setting (DDPM-100, eta = 1, scale 12.5, lambda = 5000,
 K = 50, four particles, guidance for t > 200) through the unmodified pipeline
 `fkd_diffusers.fkd_pipeline_sd.FKDStableDiffusion`, from the seed that `LiDAR_sampling.py --per_prompt_seed` uses for
 the prompt (`rslidar_utils.prompt_seed(seed, idx)`), so both methods start from the same noise and the images can be
@@ -22,7 +22,7 @@ Usage (from the repository root, on a GPU; one T4 is enough):
   python -m experiments.guidance_trajectory \
       --raw_pool Lookahead_samples/Lookahead_SD15_DPM5_n50_seed100 \
       --rs_pool Lookahead_samples/RSLookahead_SD15_DPM5_n50_sig1.0_M4_seed100 \
-      --prompt_indices 98,138,80,12,331,457 --verify_plain --out_dir <drive>/extra_experiments/G4_trajectory
+      --prompt_indices 98,138,80,12,331,457 --verify_plain --out_dir results/guidance_trajectory
 
 Outputs (per prompt and method): trajectory_<method>_<idx>.json, previews_<method>_<idx>.png (one row per
 particle, one column per preview step, the last column being the final image), final_<method>_<idx>_<n>.png; and

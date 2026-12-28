@@ -1,9 +1,9 @@
-"""Train Diffusion Veteran (planner + horizon critic + diffusion inverse dynamics) on D4RL, resumable on Colab.
+"""Train Diffusion Veteran (planner + horizon critic + diffusion inverse dynamics) on D4RL, resumable.
 
 Same models, data, losses, optimizers and schedules as CleanDiffuser `pipelines/veteran_d4rl_*.py` (MCSS, separate
 pipeline, diffusion inverse dynamics); checkpoints use DV's file names (planner_ckpt_<k>.pt, critic_ckpt_<k>.pt,
 policy_ckpt_<k>.pt every --save_every steps). Adds a full resume state (models, EMA, optimizers, schedulers, step,
-RNG) written every --resume_every steps, so a disconnected Colab session continues where it stopped.
+RNG) written every --resume_every steps, so an interrupted run continues where it stopped.
 
 --critic_only trains one extra horizon critic (ensemble member, --critic_seed) on the planner dataset with DV's
 critic recipe (Adam 3e-4, cosine schedule over the planner's 1M steps, checkpoint at --critic_steps = 200k), and
@@ -11,7 +11,7 @@ critic recipe (Adam 3e-4, cosine schedule over the planner's 1M steps, checkpoin
 to the critic input during training (training-time smoothing baseline, cf. TD3 target policy smoothing).
 
 Usage (from the repo root, in the D4RL environment):
-  python -m experiments.rl_train_dv --task kitchen-partial-v0 --seed 0 --out_root /content/drive/MyDrive/RS-LiDAR/rl_runs
+  python -m experiments.rl_train_dv --task kitchen-partial-v0 --seed 0 --out_root runs/rl
   python -m experiments.rl_train_dv --task kitchen-partial-v0 --seed 0 --out_root ... --critic_only --critic_seed 1
 """
 import argparse

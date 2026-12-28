@@ -1,11 +1,11 @@
 """Pixel fingerprints of the qualitative example images used in the paper (Figure 1, Appendix D.5).
 
-They are the Phase 2 outputs of `experiments/landscape_slicing.py` for GenEval prompts 98, 138 and 80 (Kaggle,
-14/10/2026): own lookahead pool (DPM-5, 50 candidates, seed 42 + prompt), sigma = 1, DDIM-50 target, guidance and
-particle scale 12.5, t_end = 200, one image per method, initial noise seed 42 * 1000 + prompt. Two runs exist: run 5
-(M = 4, lambda = 5000, the Table 1 hyperparameters) and the later run with M = 16, lambda = 1500 used only for smoother
-1D landscape slices; for prompts 98 and 80 their images are byte-identical (checked 1/12/2026), prompt 138 exists only
-in the later run. Keys are "<prompt>_<branch>" with branch unsteered (Vanilla), vanilla (LiDAR) or rs (RS-LiDAR):
+They are the Phase 2 outputs of `experiments/landscape_slicing.py` for GenEval prompts 98, 138 and 80: own lookahead
+pool (DPM-5, 50 candidates, seed 42 + prompt), sigma = 1, DDIM-50 target, guidance and particle scale 12.5,
+t_end = 200, one image per method, initial noise seed 42 * 1000 + prompt. Two runs exist: one with M = 4,
+lambda = 5000 (the Table 1 hyperparameters) and one with M = 16, lambda = 1500 used only for smoother 1D landscape
+slices; for prompts 98 and 80 their images are byte-identical, prompt 138 exists only in the second run.
+Keys are "<prompt>_<branch>" with branch unsteered (Vanilla), vanilla (LiDAR) or rs (RS-LiDAR):
   sha256 : SHA-256 of the raw RGB uint8 pixel array (exact reproduction);
   thumb8 : the image box-downsampled to 8 x 8 RGB, flattened (approximate check: mean absolute difference).
 Used by `experiments/example_trajectory.py` to check that a re-run reproduces the paper images.
@@ -95,12 +95,12 @@ REFERENCE = {
                           190, 187, 194, 199, 197, 205, 115, 114, 118, 82, 84, 87, 11, 12, 11, 3, 3, 1, 7, 5, 1, 12, 15, 20]},
 }
 
-# Configuration that reproduces the paper images with the Table 1 hyperparameters (run 5 of 14/10/2026).
+# Configuration that reproduces the paper images with the Table 1 hyperparameters.
 REFERENCE_CONFIG = dict(seed=42, lmbda=5000.0, num_lookahead=50, lookahead_steps=5, sigma=1.0, mc_samples=4,
                         use_crn=True, guidance_scale=12.5, particle_scale=12.5, target_steps=50, resampling_t_end=200)
 
-# Exact Phase 1 statistics of the raw ImageReward over the 50 candidates in the original runs (run 5 for 98 and 80,
-# the later run for 138; the raw scores do not depend on lambda or M), and the ImageReward of the Vanilla image.
+# Exact Phase 1 statistics of the raw ImageReward over the 50 candidates in the original runs (the M = 4 run for 98 and
+# 80, the M = 16 run for 138; the raw scores do not depend on lambda or M), and the ImageReward of the Vanilla image.
 # An environment reproduces the original one only if these match to float precision.
 REFERENCE_PHASE1 = {
     98: dict(r_mean=-0.12434899061918259, r_max=1.8327654600143433, r_min=-2.166829824447632,

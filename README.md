@@ -1,162 +1,251 @@
-# Randomized Smoothing for Provably Robust Test-Time Generative Alignment
+# Choosing Which Candidate to Follow: Randomized Smoothing of Rewards for Test-Time Alignment of Diffusion Models
 
-Code for **RS-TTA**: randomized smoothing of reward evaluations for derivative-free test-time
-alignment of diffusion and flow models. The smoothed reward
+Code for **RS-TTA**: derivative-free test-time alignment in which each candidate is scored by its average reward
+under Gaussian perturbations,
 
-$$\bar R_\sigma(\mathbf x) = \frac{1}{M}\sum_{m=1}^{M} R\big(\Pi_{[-1,1]}(\mathbf x + \sigma\mathbf u_m)\big),\qquad \mathbf u_m\sim\mathcal N(\mathbf 0,\mathbf I),$$
+    R_sigma(x) ~= (1/M) * sum_{m=1..M} R( clip_[-1,1](x + sigma * u_m) ),   u_m ~ N(0, I) i.i.d.,
 
-is evaluated on decoded images and plugged into two samplers:
+computed on the decoded image (pixels in [-1, 1]). The smoothed score replaces the reward in two samplers:
 
-| Component | What it does | Where |
+| Method | What changes | Where |
 |---|---|---|
-| **RS-LiDAR** | Smoothed rewards for lookahead samples (Phase 1), closed-form lookahead guidance (Phase 2) | `lookahead_sampling.py`, `LiDAR_sampling.py`, `fkd_diffusers/fkd_pipeline_{sd,sdxl}.py` (`get_sample_guide`) |
-| **RS-SMC** | Smoothed Feynman–Kac potentials with σ(t) annealed by the Tweedie posterior scale ψ(t) | `fkd_diffusers/fkd_class.py` (`get_effective_smc_sigma`, `resample`) |
-| **RS-FlowLiDAR** | Lookahead guidance for rectified-flow models (FLUX.1-dev), Δv = −(s/t)·Σ(wʳ − w)·ẑ₀ | `rs_flow_lidar.py`, `fkd_diffusers/fkd_pipeline_flux.py` |
+| **RS-LiDAR** | lookahead candidates are scored with the smoothed reward; the closed-form lookahead guidance is unchanged | `lookahead_sampling.py` (scoring), `LiDAR_sampling.py`, `fkd_diffusers/fkd_pipeline_{sd,sdxl}.py` (`get_sample_guide`) |
+| **RS-SMC** | Feynman-Kac potentials use the smoothed reward of the Tweedie estimate, with a radius sigma(t) that shrinks with the Tweedie scale and is 0 from the last resampling step on | `fkd_diffusers/fkd_class.py` (`get_effective_smc_sigma`, `resample`) |
+| **FLUX** | the same lookahead guidance written for the velocity of a rectified-flow model | `rs_flow_lidar.py`, `fkd_diffusers/fkd_pipeline_flux.py` |
+| **Offline planning** | the smoothed score of a learned critic selects or steers plans of a diffusion planner | `rs_box_smoothing.py`, `rl/`, `experiments/rl_*.py` |
 
-The implementation builds on the official code of LiDAR ("Lookahead Sample Reward Guidance for
-Test-Time Scaling of Diffusion Models", Kim et al., ICML 2026,
-<https://github.com/aailab-kaist/Diffusion-LiDAR-Sampling>), released under the Apache-2.0 license
-(see `LICENSE`). Vanilla LiDAR is recovered by omitting `--use_smoothing`.
+LiDAR is recovered by leaving out `--use_smoothing`, SMC by leaving out `--use_smc_smoothing`.
 
-## Repository layout
+**Origin of the code.** The image experiments build on the public code of LiDAR (Kim et al., "Lookahead Sample
+Reward Guidance for Test-Time Scaling of Diffusion Models", ICML 2026,
+<https://github.com/aailab-kaist/Diffusion-LiDAR-Sampling>, Apache-2.0, see `LICENSE`), whose SMC sampler and
+reward wrappers in `fkd_diffusers/` come from FK steering (Singhal et al., 2025,
+<https://github.com/zacharyhorvitz/Fk-Diffusion-Steering>). The diffusers pipelines keep their original license
+headers. The planning experiments use Diffusion Veteran as implemented in CleanDiffuser
+(<https://github.com/CleanDiffuserTeam/CleanDiffuser>), which is installed separately (see below).
+
+## Layout
 
 ```
-lookahead_sampling.py      Phase 1: lookahead samples + (smoothed) reward annotation
-LiDAR_sampling.py          Phase 2: LiDAR / RS-LiDAR guidance, SMC / RS-SMC, FLUX (RS-FlowLiDAR)
-lookahead_datasets.py      Loads Phase 1 outputs (latents + rewards) for Phase 2
-rs_flow_lidar.py           Velocity guidance for flow matching
-multi_reward_evaluator.py  Multi-reward (Pareto) smoothed potential (optional, --use_pareto)
-fks_utils.py               Reward evaluation (ImageReward, CLIP, HPS v2.1, aesthetic)
-compute_diversity_metrics.py  Vendi score / LPIPS / CLIP diversity of generated sets
-run_geneval_eval.py        GenEval evaluation through the official GenEval repository
-rslidar_utils.py           Shared CLI helpers and runtime compatibility shims
-fkd_diffusers/             SD 1.5 / SDXL / FLUX pipelines, SMC core, reward wrappers
-experiments/               Scripts for the analyses and ablations in the paper
-prompt_files/              GenEval prompts (553) and the stratified subsets
-tests/                     Unit tests, golden-equivalence and CLI tests
+lookahead_sampling.py        Phase 1: lookahead candidates and their (smoothed) scores
+LiDAR_sampling.py            Phase 2: LiDAR / RS-LiDAR guidance, SMC / RS-SMC, FLUX
+lookahead_datasets.py        loads the Phase 1 output for Phase 2
+fks_utils.py                 reward models (ImageReward, CLIP score, HPS v2.1, aesthetic predictor)
+rs_flow_lidar.py             lookahead guidance for the FLUX velocity
+lidar_guidance_core.py       closed-form lookahead guidance used by the planner
+rs_box_smoothing.py          smoothing of a learned score on a box-constrained sample (planning)
+geneval_hf_eval.py           GenEval scoring (Hugging Face Mask2Former Swin-S)
+compute_diversity_metrics.py particle diversity of SMC / RS-SMC runs
+multi_reward_evaluator.py    optional multi-reward potential (--use_pareto); not used in the paper
+rslidar_utils.py             shared command-line helpers
+fkd_diffusers/               SD 1.5 / SDXL / FLUX pipelines, SMC core, reward wrappers
+experiments/                 analyses and ablations of the paper, offline planning
+rl/                          Diffusion Veteran host and D4RL evaluation
+prompt_files/                GenEval prompts (553) with metadata, DrawBench prompts, prompt subsets
 ```
 
 ## Installation
 
-Python 3.10+, one CUDA GPU (A100 40 GB used in the paper; SD 1.5 needs ~9 GiB, SDXL ~34 GiB, FLUX ~22 GiB).
+Image experiments: Python 3.10, one CUDA GPU. The reported runs used one A100 (40 GB); SD 1.5 runs fit on a
+16 GB GPU, SDXL needs about 34 GB for the 100 one-step candidates.
 
 ```bash
-pip install torch torchvision                  # CUDA build matching your driver
-pip install -r requirements.txt                # SD 1.5 / SDXL experiments
-# FLUX experiments use a separate environment:
-pip install -r requirements-flux.txt
+pip install torch torchvision            # CUDA build matching your driver
+pip install -r requirements.txt          # SD 1.5 / SDXL, GenEval scoring, analyses
 ```
 
-FLUX.1-dev is a gated model: accept its license on Hugging Face and export `HF_TOKEN`.
-All commands below are run from the repository root. Phase 1 writes to `Lookahead_samples/<run_name>/`,
-Phase 2 to `Target_samples/<run_name>/` (one folder per GenEval prompt, plus `final_metrics.json`).
-
-## Reproducing the results
-
-### RS-LiDAR (main benchmark, SD 1.5 and SDXL)
+FLUX uses a separate environment (FLUX.1-dev is gated on Hugging Face: accept its license and set `HF_TOKEN`):
 
 ```bash
-# Phase 1 — DPM-5 lookahead, n = 50 candidates, smoothed ImageReward (sigma = 1.0, M = 8, i.i.d. noise)
+pip install torch torchvision
+pip install -r requirements-flux.txt
+pip install --no-build-isolation git+https://github.com/openai/CLIP.git
+```
+
+Offline planning uses its own environment: Python 3.9, `torch==2.1.2`, `gym==0.23.1`, `mujoco-py==2.1.2.14` with
+MuJoCo 2.1.0, D4RL (`pip install --no-deps git+https://github.com/Farama-Foundation/D4RL@master`), and CleanDiffuser
+at commit `05f17fc9dbeae7c19a5e264632c9ae9aaac5994e`. The planning scripts find CleanDiffuser through
+`--cleandiffuser_root <path>`.
+
+All commands run from the repository root. Phase 1 writes to `Lookahead_samples/<run_name>/`, Phase 2 to
+`Target_samples/<run_name>/` (one folder per prompt with `results.json` and, with `--save_individual_images`, the
+images in `samples/`). Several command-line defaults differ from the configurations of the paper, so the commands
+below give every flag that matters.
+
+## Text-to-image: LiDAR and RS-LiDAR (SD 1.5 and SDXL)
+
+SD 1.5, DPM-Solver lookahead with 5 steps and K = 50 candidates, DDPM-100 target sampler, four images per prompt:
+
+```bash
+# Phase 1, LiDAR candidates (raw ImageReward)
 python lookahead_sampling.py --model_name runwayml/stable-diffusion-v1-5 \
   --num_particles 50 --num_inference_steps 5 --seed 100 \
   --guidance_reward_fn ImageReward --metrics_to_compute ImageReward \
-  --use_smoothing --sigma 1.0 --num_mc_samples 8 --noise_mode independent_iid \
-  --run_name RS_SD15_DPM5_n50_sig1.0_M8
+  --prompt_path prompt_files/geneval_metadata.jsonl --run_name Lookahead_SD15_DPM5_n50_seed100
 
-# Phase 2 — DDPM-100 target sampler (use --num_inference_steps 50 --eta 0.0 for DDIM-50), 4 images per prompt
+# Phase 1, RS-LiDAR candidates: the same candidates (same seed), smoothed ImageReward with sigma = 1, M = 4, i.i.d.
+python lookahead_sampling.py --model_name runwayml/stable-diffusion-v1-5 \
+  --num_particles 50 --num_inference_steps 5 --seed 100 \
+  --guidance_reward_fn ImageReward --metrics_to_compute ImageReward \
+  --prompt_path prompt_files/geneval_metadata.jsonl \
+  --use_smoothing --sigma 1.0 --num_mc_samples 4 --noise_mode independent_iid \
+  --reuse_latents_from Lookahead_SD15_DPM5_n50_seed100 \
+  --run_name RSLookahead_SD15_DPM5_n50_sig1.0_M4_seed100
+
+# Phase 2 (run once per Phase 1 folder)
 python LiDAR_sampling.py --model_name runwayml/stable-diffusion-v1-5 \
   --num_particles 4 --num_inference_steps 100 --eta 1.0 --seed 100 \
-  --use_rag --lookahead_path RS_SD15_DPM5_n50_sig1.0_M8 --top_k 50 \
+  --use_rag --lookahead_path RSLookahead_SD15_DPM5_n50_sig1.0_M4_seed100 --top_k 50 \
   --scale 12.5 --lmbda 5000 --resample_t_end 200 \
-  --guidance_reward_fn ImageReward --metrics_to_compute "ImageReward#Clip-Score#HumanPreference" \
-  --save_individual_images --run_name RS_SD15_DDPM100
+  --prompt_path prompt_files/geneval_metadata.jsonl --guidance_reward_fn ImageReward \
+  --metrics_to_compute "ImageReward#Clip-Score#HumanPreference" \
+  --save_individual_images --run_name RSLiDAR_SD15_DDPM100_seed100
 ```
 
-SDXL uses the DMD-1 lookahead with n = 100 and sigma = 0.25:
-`lookahead_sampling.py --model_name dmd2_sdxl_1step_unet_fp16.bin --num_particles 100 --num_inference_steps 1 --sigma 0.25 ...`
-followed by `LiDAR_sampling.py --model_name stabilityai/stable-diffusion-xl-base-1.0 --top_k 100 --scale 8.0 ...`.
-`--prompt_indices` restricts a run to a subset (e.g. `stratified_100`, `0-99`, `1,5,9`).
+DDIM-50 target sampler: `--num_inference_steps 50 --eta 0.0`. `--reuse_latents_from` makes RS-LiDAR score exactly
+the candidates of the LiDAR run; without it the smoothing noise shifts the random stream and the candidates differ
+from the second prompt on. LiDAR Phase 2 is the same command with `--lookahead_path Lookahead_SD15_DPM5_n50_seed100`.
 
-### Noise-topology ablation (Phase 1)
-
-| Variant | Phase 1 flags |
-|---|---|
-| I.I.D. | `--noise_mode independent_iid` |
-| Coupled CRN | `--use_crn` (same as `--noise_mode coupled_crn`) |
-| Antithetic | `--noise_mode independent_antithetic` (even `--num_mc_samples`) |
-| Entropic Risk | `--noise_mode independent_antithetic --beta_risk <beta>` |
-
-### RS-SMC (multi-particle benchmark)
+SDXL: one-step DMD2 lookahead with K = 100 candidates, sigma = 0.25, guidance scale 8 (first the LiDAR candidates,
+as above without the smoothing flags and with `--run_name Lookahead_SDXL_DMD1_n100_seed100`):
 
 ```bash
+python lookahead_sampling.py --model_name dmd2_sdxl_1step_unet_fp16.bin \
+  --num_particles 100 --num_inference_steps 1 --seed 100 \
+  --guidance_reward_fn ImageReward --metrics_to_compute ImageReward \
+  --use_smoothing --sigma 0.25 --num_mc_samples 4 --noise_mode independent_iid \
+  --reuse_latents_from Lookahead_SDXL_DMD1_n100_seed100 --run_name RSLookahead_SDXL_DMD1_n100_sig0.25_M4_seed100
+python LiDAR_sampling.py --model_name stabilityai/stable-diffusion-xl-base-1.0 \
+  --num_particles 4 --num_inference_steps 100 --eta 1.0 --seed 100 \
+  --use_rag --lookahead_path RSLookahead_SDXL_DMD1_n100_sig0.25_M4_seed100 --top_k 100 \
+  --scale 8.0 --lmbda 5000 --resample_t_end 200 --guidance_reward_fn ImageReward \
+  --metrics_to_compute "ImageReward#Clip-Score#HumanPreference" \
+  --save_individual_images --run_name RSLiDAR_SDXL_DDPM100_seed100
+```
+
+The tables report the mean over three seeds: change `--seed` and `--run_name` for each seed.
+`--prompt_indices` restricts a run to a subset (`stratified_100`, `0-99`, `1,5,9`); `prompt_files/drawbench.jsonl`
+is the second prompt set (`--prompt_path prompt_files/drawbench.jsonl`).
+
+## Text-to-image: SMC and RS-SMC (SD 1.5)
+
+DDPM-100, N particles, resampling at steps 20, 40, 60 and 80 with lambda_FK = 10, and at the last step when the
+effective sample size is below N/2:
+
+```bash
+# RS-SMC: sigma_init = 0.25, M = 4, i.i.d., Tweedie schedule, sigma = 0 from the last resampling step on
 python LiDAR_sampling.py --model_name runwayml/stable-diffusion-v1-5 \
   --num_particles 4 --num_inference_steps 100 --eta 1.0 --scale 12.5 --seed 100 \
-  --use_smc --use_smc_smoothing --smc_sigma 0.25 --smc_num_mc_samples 4 \
-  --smc_anneal_sigma --smc_anneal_schedule tweedie_analytical --smc_sigma_min 0.01 \
+  --use_smc --use_smc_smoothing --smc_sigma 0.25 --smc_num_mc_samples 4 --smc_smoothing_mode vectorized \
+  --smc_anneal_sigma --smc_anneal_schedule tweedie_analytical --smc_sigma_min 0.0 \
   --resample_frequency 20 --FK_lmbda 10.0 --FK_resample_t_start 20 --FK_resample_t_end 80 \
-  --metrics_to_compute ImageReward --save_individual_images --run_name RSSMC_SD15_N4
+  --smc_terminal_resample True --metrics_to_compute ImageReward \
+  --save_individual_images --run_name RSSMC_SD15_N4_seed100
+
+# SMC: the same command without the --use_smc_smoothing ... --smc_sigma_min 0.0 flags
 ```
 
-Standard SMC: drop the `--use_smc_smoothing ...` flags. LiDAR + RS-SMC: add
-`--use_rag --lookahead_path <phase1_run> --top_k 50 --lmbda 5000`. σ(t) schedule ablation:
-`--smc_anneal_schedule {linear,cosine,tweedie_analytical}`, or omit `--smc_anneal_sigma` for a static σ.
+`--num_particles` takes N = 2, 4, 8, 16. Lower block of the SMC table (SMC and RS-SMC with LiDAR guidance): add
+`--use_rag --lookahead_path Lookahead_SD15_DPM5_n50_seed100 --top_k 50 --lmbda 5000` to both. Schedules of the
+smoothing radius: `--smc_anneal_schedule {tweedie_analytical,linear,cosine}`, or leave out `--smc_anneal_sigma`
+for a constant radius. Particle diversity: `python compute_diversity_metrics.py --help`.
 
-### Analyses
+## Text-to-image: FLUX.1-dev
+
+Hyper-FLUX 8-step lookahead with K = 50 candidates; FLUX.1-dev with 28 Euler steps, one image per prompt, guidance
+for t in [0.95, 1], s_flow = 3, lambda = 5000; seeds 42, 43 and 44 in Phase 2. First the LiDAR candidates (the
+command below without the smoothing flags and `--reuse_latents_from`, `--run_name FLUX_100_50_8`), then:
 
 ```bash
-# Empirical Lipschitz contraction (553 prompts x 10 particles = 5,530 pairs, sigma = 1.0, M = 4, CRN)
+python lookahead_sampling.py --model_name ByteDance/Hyper-SD/Hyper-FLUX.1-dev-8steps-lora.safetensors \
+  --num_particles 50 --num_inference_steps 8 --seed 100 \
+  --guidance_reward_fn ImageReward --metrics_to_compute ImageReward \
+  --use_smoothing --sigma 0.25 --num_mc_samples 4 --noise_mode independent_iid \
+  --reuse_latents_from FLUX_100_50_8 --run_name FLUX_100_50_8_rs_sig0.25_M4_iid
+python LiDAR_sampling.py --model_name black-forest-labs/FLUX.1-dev --method RS-FlowLiDAR \
+  --use_rag --lookahead_path FLUX_100_50_8_rs_sig0.25_M4_iid --top_k 50 \
+  --s_flow 3.0 --lmbda 5000 --guidance_start 1.0 --guidance_end 0.95 \
+  --num_inference_steps 28 --num_particles 1 --seed 42 --guidance_reward_fn ImageReward \
+  --metrics_to_compute "ImageReward#Clip-Score" --save_individual_images --run_name FLUX_RSLiDAR_seed42
+```
+
+LiDAR on FLUX: Phase 2 with `--method LiDAR --lookahead_path FLUX_100_50_8`.
+
+## Evaluation
+
+ImageReward, CLIP score and HPS v2.1 are computed at the end of Phase 2 (`--metrics_to_compute`) and stored per
+prompt in `results.json`. GenEval is scored separately with the Hugging Face port of the GenEval detector:
+
+```bash
+python geneval_hf_eval.py --target_dir Target_samples/RSLiDAR_SD15_DDPM100_seed100
+```
+
+It applies the rules of the official GenEval evaluator (Mask2Former Swin-S on COCO, thresholds 0.9 for counting and
+0.3 otherwise, OpenCLIP ViT-L-14 for colours) and writes `geneval_summary.csv` (six tasks and the overall score)
+and `geneval_per_prompt.json`.
+
+## Analyses and ablations
+
+```bash
+# Slopes of four reward models with and without smoothing (553 prompts x 10 particles)
 python -m experiments.lipschitz_empirical --prompts_file prompt_files/geneval_metadata.jsonl \
   --num_prompts 553 --num_particles 10 --sigma1 0.1 --sigma2 1.0 --sigma2_list 0.0,0.1,0.25,0.5,1.0 \
   --num_mc_samples 4 --reward_models ImageReward,CLIP-Score,HPS,Aesthetic --use_crn \
   --output_dir results/lipschitz
 
-# 1D reward-landscape slices and qualitative comparison (e.g. prompt 98, "a photo of a couch and a horse")
+# Candidates A (top under R) and B (top under the smoothed score): lead of A under perturbations,
+# stability of the top candidate with M = 4, distance of the final images to A and B, guidance trajectories
+python -m experiments.perturbation_profile --raw_pool Lookahead_samples/Lookahead_SD15_DPM5_n50_seed100 \
+  --rs_pool Lookahead_samples/RSLookahead_SD15_DPM5_n50_sig1.0_M4_seed100 --out_dir results/perturbation_profile
+python -m experiments.rank_stability --raw_pool Lookahead_samples/Lookahead_SD15_DPM5_n50_seed100 \
+  --rs_pool Lookahead_samples/RSLookahead_SD15_DPM5_n50_sig1.0_M4_seed100 --out_dir results/rank_stability --resume
+python -m experiments.copy_distance --raw_pool Lookahead_samples/Lookahead_SD15_DPM5_n50_seed100 \
+  --rs_pool Lookahead_samples/RSLookahead_SD15_DPM5_n50_sig1.0_M4_seed100 \
+  --lidar_run Target_samples/LiDAR_SD15_DDPM100_seed100 --rs_run Target_samples/RSLiDAR_SD15_DDPM100_seed100 \
+  --out_dir results/copy_distance
+python -m experiments.guidance_trajectory --raw_pool Lookahead_samples/Lookahead_SD15_DPM5_n50_seed100 \
+  --rs_pool Lookahead_samples/RSLookahead_SD15_DPM5_n50_sig1.0_M4_seed100 \
+  --prompt_indices 98,138,80,12,331,457 --verify_plain --out_dir results/guidance_trajectory
+
+# Reward landscape along the segment between the LiDAR and RS-LiDAR images (qualitative examples)
 python -m experiments.landscape_slicing --prompt_indices 98 --num_lookahead 50 --lookahead_steps 5 \
   --target_steps 50 --sigma 1.0 --mc_samples 16 --output_dir results/landscape
 
-# Target-sampler step ablation (evaluates intermediate step budgets of one run)
+# Number of target sampling steps
 python -m experiments.target_steps_ablation --model_name runwayml/stable-diffusion-v1-5 \
-  --use_rag --lookahead_path RS_SD15_DPM5_n50_sig1.0_M8 --num_inference_steps 50 --eta 0.0 \
-  --eval_checkpoint_steps 25,30,35,40,45,50 --run_name RS_SD15_steps
+  --use_rag --lookahead_path RSLookahead_SD15_DPM5_n50_sig1.0_M4_seed100 --num_inference_steps 50 --eta 0.0 \
+  --eval_checkpoint_steps 25,30,35,40,45,50 --run_name RSLiDAR_SD15_steps
 
-# Latency / peak-VRAM breakdown (lookahead, reward annotation, target sampling)
+# Time and peak memory by stage
 python -m experiments.efficiency_benchmark --setting sdv1.5_ddpm100 --method rs-lidar
 ```
 
-`experiments/adversarial_reward.py`, `experiments/threshold_reward.py` and
-`experiments/lidar_weaknesses.py` contain the supplementary robustness studies (run with `--help`).
+Smoothing radius, sample size and perturbation structure are Phase 1 flags: `--sigma`, `--num_mc_samples`, and
+`--noise_mode {independent_iid,coupled_crn,independent_antithetic}`.
 
-### FLUX.1-dev (RS-FlowLiDAR)
-
-```bash
-python lookahead_sampling.py --model_name ByteDance/Hyper-SD/Hyper-FLUX.1-dev-8steps-lora.safetensors \
-  --num_particles 3 --num_inference_steps 8 --seed 100 \
-  --guidance_reward_fn ImageReward --metrics_to_compute ImageReward \
-  --use_smoothing --sigma 0.25 --num_mc_samples 4 --noise_mode independent_iid
-python LiDAR_sampling.py --model_name black-forest-labs/FLUX.1-dev --method RS-FlowLiDAR \
-  --lookahead_path FLUX_100_3_8_rs_sig0.25_M4_iid --top_k 3 --s_flow <s> \
-  --guidance_start 1.0 --guidance_end 0.95 --num_inference_steps 28 --num_particles 1 \
-  --save_individual_images --run_name FLUX_RSFlowLiDAR
-```
-
-`--flux_debug` prints per-step guidance diagnostics (t, wʳ − w, ‖Δt·Δv‖/‖z‖).
-
-## Evaluation
-
-ImageReward, CLIP score and HPS v2.1 are computed during Phase 2 (`--metrics_to_compute`) and
-aggregated in `Target_samples/<run_name>/final_metrics.json`. GenEval is computed with the official
-evaluator:
+## Offline planning (D4RL Kitchen-partial)
 
 ```bash
-python run_geneval_eval.py --target_dir Target_samples/<run_name>
+# Train planner (1M steps), critic (checkpoint at 200k) and inverse dynamics (1M) for one training seed
+python -m experiments.rl_train_dv --task kitchen-partial-v0 --stride 1 --seed 100 --out_root runs/rl \
+  --cleandiffuser_root <path to CleanDiffuser>
+
+# 100 test episodes per arm; all arms share the episodes and the random seed of every step
+E="python -m experiments.rl_eval --run_dir runs/rl/kitchen-partial-v0/stride1/seed100 --task kitchen-partial-v0 \
+  --stride 1 --episodes 100 --episode_start 0 --block 50 --out_dir runs/rl_eval/seed100 \
+  --cleandiffuser_root <path to CleanDiffuser>"
+$E --host mcss  --score raw --N 500                                              # Best-of-N
+$E --host mcss  --score rs  --N 500 --sigma 0.05 --M 4                           # smoothed Best-of-N
+$E --host lidar --score raw --N 1 --K 150 --lam 1000 --scale 1 --t_end 0.2       # LiDAR
+$E --host lidar --score rs  --N 1 --K 150 --lam 1000 --scale 1 --t_end 0.2 --sigma 0.05 --M 4   # RS-LiDAR
+$E --host smc   --score raw --N 8 --lam_fk 100                                   # SMC
+$E --host smc   --score rs  --N 8 --lam_fk 100 --sigma 0.05 --M 4                # RS-SMC
+
+# Scores per seed and paired differences, over the training seeds 100, 50 and 150
+python -m experiments.rl_analyze --eval_dirs runs/rl_eval/seed100,runs/rl_eval/seed50,runs/rl_eval/seed150 \
+  --out runs/rl_eval/summary
 ```
 
-## Tests
-
-```bash
-python -m pytest -q tests
-```
-
-`tests/test_golden_equivalence.py` checks the core algorithms (smoothing, entropic aggregation,
-closed-form guidance, RS-SMC schedules and resampling, FLUX guidance, Pareto potential) against
-recorded reference outputs; `tests/test_cli_compat.py` checks the documented command-line interfaces.
+Development episodes for parameter selection use ids from 900000 on (`--episode_start 900000 --episodes 20`),
+disjoint from the test ids. `python -m experiments.rl_state_bank --help` runs the analysis of the two top plans on a
+bank of visited states.

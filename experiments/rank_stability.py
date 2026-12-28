@@ -1,4 +1,4 @@
-"""G2 / X3: how stable is the top candidate of the smoothed score with M = 4 perturbations?
+"""How stable is the top candidate of the smoothed score with M = 4 perturbations?
 
 Each of the K lookahead candidates of a prompt is scored with 64 independent Gaussian perturbations
 (sigma = 1, i.i.d., clip to [-1, 1], as in Phase 1). The 64 draws are split into 16 disjoint groups of
@@ -13,7 +13,7 @@ random subset of the 553 prompts. Scores are saved per prompt, so the run can be
 Usage (from the repository root, on a GPU):
   python -m experiments.rank_stability --raw_pool Lookahead_samples/Lookahead_SD15_DPM5_n50_seed100 \
       --rs_pool Lookahead_samples/RSLookahead_SD15_DPM5_n50_sig1.0_M4_seed100 \
-      --out_dir <drive>/extra_experiments/G2_rank_stability --resume
+      --out_dir results/rank_stability --resume
   python -m experiments.rank_stability ... --analyze      # summary only, from the saved scores
 """
 import argparse
