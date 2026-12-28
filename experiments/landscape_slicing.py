@@ -609,7 +609,7 @@ def run_phase2_target_steering(
     init_gen = torch.Generator(device=device).manual_seed(seed * 1000 + real_idx)
     init_latents = torch.randn((1, 4, 64, 64), generator=init_gen, device=device, dtype=torch.float16 if "cuda" in device else torch.float32)
 
-    # Use the DDIM scheduler (SD 1.5 Table 2 setting)
+    # Use the DDIM scheduler (main SD 1.5 setting)
     if DDIMScheduler is not None and not isinstance(pipe.scheduler, DDIMScheduler):
         pipe.scheduler = DDIMScheduler.from_config(pipe.scheduler.config)
 
@@ -843,7 +843,7 @@ def compute_1d_landscape_profile(
     l_mean_vanilla = float(np.mean(deriv_vanilla)) if len(deriv_vanilla) > 0 else 0.0
     l_mean_rs = float(np.mean(deriv_rs)) if len(deriv_rs) > 0 else 0.0
 
-    # Theoretical bound (Theorem 1): Delta R / (sigma * sqrt(2*pi))
+    # Theoretical bound (Proposition 1): Delta R / (sigma * sqrt(2*pi))
     reward_range = max(float(np.ptp(curve_vanilla)), 1.5)
     theoretical_bound = float(reward_range / (slicing_sigma * math.sqrt(2 * math.pi))) if slicing_sigma > 0 else 999.0
 
@@ -1568,7 +1568,7 @@ def main():
     parser.add_argument("--no_crn", action="store_false", dest="use_crn")
 
     # Phase 2 (target steering)
-    parser.add_argument("--guidance_scale", type=float, default=12.5, help="Text classifier-free guidance scale in Phase 2 (SD 1.5 Table 2 setting)")
+    parser.add_argument("--guidance_scale", type=float, default=12.5, help="Text classifier-free guidance scale in Phase 2 (main SD 1.5 setting)")
     parser.add_argument("--particle_scale", type=float, default=None, help="Lookahead particle guidance scale s (default: same as --guidance_scale)")
     parser.add_argument("--num_target_images", type=int, default=1, help="Images generated per prompt in Phase 2")
     parser.add_argument("--target_steps", type=int, default=50, help="DDIM steps in Phase 2")

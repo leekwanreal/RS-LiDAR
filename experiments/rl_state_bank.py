@@ -99,7 +99,6 @@ def main(argv=None):
         prof_s = [float(s) for s in args.profile_sigmas.split(",") if s]
         sdir = os.path.join(args.out_dir, "scores")
         os.makedirs(sdir, exist_ok=True)
-        H, D = cfg["horizon"], host.obs_dim
         for i in range(len(bank)):
             fp = os.path.join(sdir, f"{i:05d}.npz")
             if os.path.exists(fp):

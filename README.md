@@ -153,7 +153,7 @@ for a constant radius. Particle diversity: `python compute_diversity_metrics.py 
 ## Text-to-image: FLUX.1-dev
 
 Hyper-FLUX 8-step lookahead with K = 50 candidates; FLUX.1-dev with 28 Euler steps, one image per prompt, guidance
-for t in [0.95, 1], s_flow = 3, lambda = 5000; seeds 42, 43 and 44 in Phase 2. First the LiDAR candidates (the
+for t in [0.95, 1], s_flow = 3, lambda = 5000; seeds 50, 100 and 150 in Phase 2. First the LiDAR candidates (the
 command below without the smoothing flags and `--reuse_latents_from`, `--run_name FLUX_100_50_8`), then:
 
 ```bash
@@ -165,8 +165,8 @@ python lookahead_sampling.py --model_name ByteDance/Hyper-SD/Hyper-FLUX.1-dev-8s
 python LiDAR_sampling.py --model_name black-forest-labs/FLUX.1-dev --method RS-FlowLiDAR \
   --use_rag --lookahead_path FLUX_100_50_8_rs_sig0.25_M4_iid --top_k 50 \
   --s_flow 3.0 --lmbda 5000 --guidance_start 1.0 --guidance_end 0.95 \
-  --num_inference_steps 28 --num_particles 1 --seed 42 --guidance_reward_fn ImageReward \
-  --metrics_to_compute "ImageReward#Clip-Score" --save_individual_images --run_name FLUX_RSLiDAR_seed42
+  --num_inference_steps 28 --num_particles 1 --seed 100 --guidance_reward_fn ImageReward \
+  --metrics_to_compute "ImageReward#Clip-Score" --save_individual_images --run_name FLUX_RSLiDAR_seed100
 ```
 
 LiDAR on FLUX: Phase 2 with `--method LiDAR --lookahead_path FLUX_100_50_8`.

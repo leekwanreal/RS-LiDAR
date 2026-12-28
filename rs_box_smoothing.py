@@ -1,6 +1,6 @@
 """Randomized smoothing of a learned score on a box-constrained sample, and candidate selectors.
 
-Domain-agnostic version of the RS-TTA score used outside text-to-image (RL plans, super-resolution):
+Domain-agnostic version of the RS-TTA score used outside text-to-image (RL plans):
 
     R_sigma(x) = (1/M) sum_m R( Pi(x + sigma * mask * u_m) ),   u_m ~ N(0, I),
 

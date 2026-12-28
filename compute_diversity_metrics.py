@@ -648,7 +648,6 @@ def auto_resolve_target_dir(dir_query: str, base_drive: Optional[str] = None) ->
     if base_drive:
         candidates.extend([
             os.path.join(base_drive, "Target_samples", dir_query),
-            os.path.join(base_drive, "RS-LiDAR", "Target_samples", dir_query),
         ])
         
     for cand in candidates:

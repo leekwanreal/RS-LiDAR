@@ -1,4 +1,4 @@
-# Copyright 2026 RS-LiDAR Authors. All rights reserved.
+# Copyright 2026 Anonymous Authors. All rights reserved.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -50,7 +50,7 @@ class FluxPipeline_LiDAR(FluxPipeline):
         image_encoder: Any = None,
         feature_extractor: Any = None,
     ):
-        # Without components (unit tests) the diffusers constructor is skipped.
+        # Without components the diffusers constructor is skipped.
         if scheduler is not None and transformer is not None:
             super().__init__(
                 scheduler=scheduler,

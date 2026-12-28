@@ -202,7 +202,7 @@ def flip_pairs(raw_pool, rs_pool, indices, workers=8, log_every=0):
 
     Returns {idx: (a, b, raw_rewards, smoothed_rewards_in_raw_order)}; prompts whose pools do not share
     latents are skipped (reported under key "unmatched" of the second return value). Prompts are read
-    by `workers` threads (file reads dominate on a mounted Drive); the result does not depend on it.
+    by `workers` threads (file reads dominate on a network file system); the result does not depend on it.
     """
     def one(idx):
         lat_a, r_raw = load_pool(raw_pool, idx)

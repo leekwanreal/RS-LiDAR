@@ -1,13 +1,13 @@
 """Diffusion Veteran (DV) host for RS-TTA experiments on D4RL (planner + horizon critic + inverse dynamics).
 
-Builds exactly the networks of CleanDiffuser `pipelines/veteran_d4rl_{kitchen,antmaze,maze2d}.py` (commit pinned in
-third_party/CleanDiffuser), loads their checkpoints, and re-implements the planner's sampling loop
+Builds exactly the networks of CleanDiffuser `pipelines/veteran_d4rl_{kitchen,antmaze,maze2d}.py` (commit given in
+the README), loads their checkpoints, and re-implements the planner's sampling loop
 (`ContinuousDiffusionSDE.sample`, solvers "ddim" (DV default, deterministic) and "ddpm" (stochastic, for SMC))
 with two hooks:
   * LiDAR guidance: eps <- eps - scale * delta_eps(x_t; lookahead candidates, their scores) for t > t_end;
   * SMC resampling of particle groups on the critic score of the Tweedie estimate x0_hat (DIFF potential,
     as FKD with fk_stable_weights; RS-SMC smooths that score with an annealed radius sigma(t)).
-Without hooks the loop reproduces `planner.sample` exactly (tests/test_rl_dv_host.py).
+Without hooks the loop reproduces `planner.sample` exactly.
 
 Heavy dependencies (gym, d4rl, CleanDiffuser datasets) are imported inside functions, so that this module and
 its pure helpers import on any machine. CleanDiffuser must be on sys.path (`add_cleandiffuser_path`).
@@ -69,7 +69,7 @@ def import_d4rl():
     """Import d4rl and make sure the maze2d environments are registered.
 
     d4rl/__init__.py imports locomotion, hand_manipulation_suite, pointmaze, ... in one try block. Without `mjrl`
-    (not installed in our env) hand_manipulation_suite fails first, so pointmaze (maze2d-*) is never registered,
+    (when it is not installed) hand_manipulation_suite fails first, so pointmaze (maze2d-*) is never registered,
     and with D4RL_SUPPRESS_IMPORT_ERROR=1 nothing is printed. Import pointmaze explicitly."""
     import d4rl  # noqa: F401
     try:

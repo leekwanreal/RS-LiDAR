@@ -636,7 +636,7 @@ def main():
     os.makedirs(args.output_dir, exist_ok=True)
 
     print(f"\n{'='*75}")
-    print("TABLE 2 EFFICIENCY BENCHMARK (TIME & MEMORY)")
+    print("EFFICIENCY BENCHMARK (TIME & MEMORY)")
     print(f"{'='*75}")
     print(f"- Setting:             {args.setting}")
     print(f"- Method:              {args.method.upper()}")
